@@ -148,6 +148,14 @@ func GetAllUserTokens(userId int, startIdx int, num int) ([]*Token, error) {
 	return tokens, err
 }
 
+func escapeLikeLiteral(input string) string {
+	// 1. 先转义 ESCAPE 字符 ! 自身，再转义 _
+	//    使用 ! 而非 \ 作为 ESCAPE 字符，避免 MySQL 中反斜杠的字符串转义问题
+	input = strings.ReplaceAll(input, "!", "!!")
+	input = strings.ReplaceAll(input, `_`, `!_`)
+	return input
+}
+
 // sanitizeLikePattern 校验并清洗用户输入的 LIKE 搜索模式。
 // 规则：
 //  1. 转义 ! 和 _（使用 ! 作为 ESCAPE 字符，兼容 MySQL/PostgreSQL/SQLite）
@@ -156,10 +164,7 @@ func GetAllUserTokens(userId int, startIdx int, num int) ([]*Token, error) {
 //  4. 含 % 时（模糊搜索），去掉 % 后关键词长度必须 >= 2
 //  5. 不含 % 时按精确匹配
 func sanitizeLikePattern(input string) (string, error) {
-	// 1. 先转义 ESCAPE 字符 ! 自身，再转义 _
-	//    使用 ! 而非 \ 作为 ESCAPE 字符，避免 MySQL 中反斜杠的字符串转义问题
-	input = strings.ReplaceAll(input, "!", "!!")
-	input = strings.ReplaceAll(input, `_`, `!_`)
+	input = escapeLikeLiteral(input)
 
 	if err := validateLikePattern(input); err != nil {
 		return "", err
@@ -167,6 +172,17 @@ func sanitizeLikePattern(input string) (string, error) {
 
 	// 5. 无 % 时，精确全匹配
 	return input, nil
+}
+
+func buildTokenSearchPattern(input string, allowImplicitSubstring bool) (string, error) {
+	if strings.Contains(input, "%") {
+		return sanitizeLikePattern(input)
+	}
+	escaped := escapeLikeLiteral(input)
+	if allowImplicitSubstring {
+		return "%" + escaped + "%", nil
+	}
+	return escaped, nil
 }
 
 func validateLikePattern(input string) error {
@@ -209,30 +225,33 @@ func SearchUserTokens(userId int, keyword string, token string, offset int, limi
 
 	// 超量用户（令牌数超过上限）只允许精确搜索，禁止模糊搜索
 	maxTokens := operation_setting.GetMaxUserTokens()
-	hasFuzzy := strings.Contains(keyword, "%") || strings.Contains(token, "%")
-	if hasFuzzy {
-		count, err := CountUserTokens(userId)
+	var tokenCount int64
+	if keyword != "" || token != "" {
+		tokenCount, err = CountUserTokens(userId)
 		if err != nil {
 			common.SysLog(common.LogText("failed to count user tokens: %s", err.Error()))
 			return nil, 0, common.NewMessage("Failed to get the token count")
 		}
-		if int(count) > maxTokens {
-			return nil, 0, common.NewMessage("Token count exceeds the limit. Only exact search is allowed, do not use the % wildcard")
-		}
 	}
+
+	hasFuzzy := strings.Contains(keyword, "%") || strings.Contains(token, "%")
+	if hasFuzzy && int(tokenCount) > maxTokens {
+		return nil, 0, common.NewMessage("Token count exceeds the limit. Only exact search is allowed, do not use the % wildcard")
+	}
+	allowImplicitSubstring := int(tokenCount) <= maxTokens
 
 	baseQuery := DB.Model(&Token{}).Where("user_id = ?", userId)
 
 	// 非空才加 LIKE 条件，空则跳过（不过滤该字段）
 	if keyword != "" {
-		keywordPattern, err := sanitizeLikePattern(keyword)
+		keywordPattern, err := buildTokenSearchPattern(keyword, allowImplicitSubstring)
 		if err != nil {
 			return nil, 0, err
 		}
-		baseQuery = baseQuery.Where("(apikey_name LIKE ? ESCAPE '!' OR name LIKE ? ESCAPE '!')", keywordPattern, keywordPattern)
+		baseQuery = baseQuery.Where("(LOWER(apikey_name) LIKE LOWER(?) ESCAPE '!' OR LOWER(name) LIKE LOWER(?) ESCAPE '!')", keywordPattern, keywordPattern)
 	}
 	if token != "" {
-		tokenPattern, err := sanitizeLikePattern(token)
+		tokenPattern, err := buildTokenSearchPattern(token, allowImplicitSubstring)
 		if err != nil {
 			return nil, 0, err
 		}

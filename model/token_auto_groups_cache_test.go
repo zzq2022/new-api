@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -78,4 +79,98 @@ func TestTokenUpdateSynchronouslyNarrowsPreheatedAutoGroupsCache(t *testing.T) {
 func cacheSetTokenForTest(token Token) error {
 	_, err := cacheInitToken(token)
 	return err
+}
+
+func TestSearchUserTokensSupportsSubstringAndExplicitWildcards(t *testing.T) {
+	truncateTables(t)
+
+	seedTokens := []Token{
+		{
+			UserId:         1,
+			Key:            "abc1111xyz",
+			ApikeyName:     "张志庆01",
+			Name:           "dev_key",
+			Status:         common.TokenStatusEnabled,
+			ExpiredTime:    -1,
+			UnlimitedQuota: true,
+		},
+		{
+			UserId:         1,
+			Key:            "def2222uvw",
+			ApikeyName:     "张志庆02",
+			Name:           "prod-Key",
+			Status:         common.TokenStatusEnabled,
+			ExpiredTime:    -1,
+			UnlimitedQuota: true,
+		},
+		{
+			UserId:         2,
+			Key:            "ghi3333rst",
+			ApikeyName:     "张他人",
+			Name:           "other-user-key",
+			Status:         common.TokenStatusEnabled,
+			ExpiredTime:    -1,
+			UnlimitedQuota: true,
+		},
+	}
+	for i := range seedTokens {
+		require.NoError(t, DB.Create(&seedTokens[i]).Error)
+	}
+
+	// Single CJK character and single ASCII character match substring without requiring %
+	rows, total, err := SearchUserTokens(1, "张", "", 0, 20)
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, total)
+	require.Len(t, rows, 2)
+
+	rows, total, err = SearchUserTokens(1, "1", "", 0, 20)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, total)
+	assert.Equal(t, "张志庆01", rows[0].ApikeyName)
+
+	// Case-insensitive match on name & escaped underscore literal match
+	rows, total, err = SearchUserTokens(1, "_key", "", 0, 20)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, total)
+	assert.Equal(t, "dev_key", rows[0].Name)
+
+	rows, total, err = SearchUserTokens(1, "prod-key", "", 0, 20)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, total)
+	assert.Equal(t, "张志庆02", rows[0].ApikeyName)
+
+	// Partial token search strips optional sk- prefix
+	rows, total, err = SearchUserTokens(1, "", "sk-2222", 0, 20)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, total)
+	assert.Equal(t, "张志庆02", rows[0].ApikeyName)
+
+	// Explicit % patterns still honor validateLikePattern rules
+	rows, total, err = SearchUserTokens(1, "张%", "", 0, 20)
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, total)
+	require.Len(t, rows, 2)
+
+	_, _, err = SearchUserTokens(1, "%%", "", 0, 20)
+	require.Error(t, err)
+
+	// When token count exceeds MaxUserTokens, implicit search falls back to exact match and explicit % is rejected
+	origMax := operation_setting.GetTokenSetting().MaxUserTokens
+	operation_setting.GetTokenSetting().MaxUserTokens = 1
+	t.Cleanup(func() {
+		operation_setting.GetTokenSetting().MaxUserTokens = origMax
+	})
+
+	rows, total, err = SearchUserTokens(1, "张", "", 0, 20)
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, total)
+	assert.Empty(t, rows)
+
+	rows, total, err = SearchUserTokens(1, "张志庆01", "", 0, 20)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, total)
+	assert.Len(t, rows, 1)
+
+	_, _, err = SearchUserTokens(1, "%张%", "", 0, 20)
+	require.Error(t, err)
 }

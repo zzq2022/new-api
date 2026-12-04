@@ -17,7 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 export {
-  cleanFilters,
+  normalizeDashboardFilters,
+  resolveDashboardTimeRange,
   buildQueryParams,
   getSavedGranularity,
   saveGranularity,
@@ -32,7 +33,12 @@ export {
   openExternalSpeedTest,
   getDefaultPingStatus,
 } from './api-info'
-export { processChartData, processUserChartData } from './charts'
+export {
+  processChartData,
+  processKeyChartData,
+  processUserChartData,
+  resolveApiKeyDisplayName,
+} from './charts'
 export {
   buildDashboardFlowData,
   buildFlowSankeySpec,

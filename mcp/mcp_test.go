@@ -487,9 +487,25 @@ func TestPermissionCheckAndResolution(t *testing.T) {
 func TestSeedPreservesAdministratorToolkits(t *testing.T) {
 	setupTestMCPDB(t)
 	require.NoError(t, SeedBuiltinPresets())
+
+	servers, total, err := GetAllMCPServers(false, 0, 0)
+	require.NoError(t, err)
+	assert.Zero(t, total)
+	assert.Empty(t, servers)
+
+	financeRole, err := GetMCPRoleByName("finance_suite")
+	require.NoError(t, err)
+	assert.Equal(t, "[]", financeRole.MCPServers)
+	assert.True(t, financeRole.IsDefault)
+
+	searchRole, err := GetMCPRoleByName("search_suite")
+	require.NoError(t, err)
+	assert.Equal(t, "[]", searchRole.MCPServers)
+	assert.True(t, searchRole.IsDefault)
+
 	for name, replacement := range map[string]string{
 		"finance_suite": `["juyuan_api"]`,
-		"search_suite":  "[]",
+		"search_suite":  `["custom_search"]`,
 	} {
 		role, err := GetMCPRoleByName(name)
 		require.NoError(t, err)
@@ -497,12 +513,12 @@ func TestSeedPreservesAdministratorToolkits(t *testing.T) {
 		require.NoError(t, role.Update())
 	}
 	require.NoError(t, SeedBuiltinPresets())
-	financeRole, err := GetMCPRoleByName("finance_suite")
+	financeRole, err = GetMCPRoleByName("finance_suite")
 	require.NoError(t, err)
 	assert.Equal(t, `["juyuan_api"]`, financeRole.MCPServers)
-	searchRole, err := GetMCPRoleByName("search_suite")
+	searchRole, err = GetMCPRoleByName("search_suite")
 	require.NoError(t, err)
-	assert.Equal(t, "[]", searchRole.MCPServers)
+	assert.Equal(t, `["custom_search"]`, searchRole.MCPServers)
 }
 
 func TestDirectConfigRequiresCurrentRoleAndStreamableTransport(t *testing.T) {

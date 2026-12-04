@@ -191,3 +191,105 @@ func TestLogQuotaDataSplitsRowsByUseGroupTokenChannelAndNode(t *testing.T) {
 	require.Equal(t, "default", rows[1].UseGroup)
 	require.Equal(t, 25, rows[1].Quota)
 }
+
+func TestGetQuotaDatesByKeyResolvesApikeyNameAndScopesUser(t *testing.T) {
+	truncateTables(t)
+	require.NoError(t, DB.Create(&Token{Id: 11, UserId: 1, Key: "sk-dev-a", ApikeyName: "研发密钥A", Name: "dev-a"}).Error)
+	require.NoError(t, DB.Create(&Token{Id: 22, UserId: 2, Key: "sk-ops-b", Name: "fallback-name"}).Error)
+	require.NoError(t, DB.Delete(&Token{Id: 11}).Error)
+
+	seedFlowQuotaData(t, QuotaData{
+		UserID:    1,
+		Username:  "alice",
+		TokenID:   11,
+		ModelName: "gpt-a",
+		ChannelID: 1,
+		CreatedAt: 3600,
+		Count:     2,
+		Quota:     100,
+		TokenUsed: 40,
+	})
+	seedFlowQuotaData(t, QuotaData{
+		UserID:    1,
+		Username:  "alice",
+		TokenID:   11,
+		ModelName: "gpt-b",
+		ChannelID: 2,
+		CreatedAt: 3600,
+		Count:     3,
+		Quota:     150,
+		TokenUsed: 60,
+	})
+	seedFlowQuotaData(t, QuotaData{
+		UserID:    2,
+		Username:  "bob",
+		TokenID:   22,
+		ModelName: "gpt-a",
+		ChannelID: 1,
+		CreatedAt: 3600,
+		Count:     4,
+		Quota:     200,
+		TokenUsed: 80,
+	})
+	seedFlowQuotaData(t, QuotaData{
+		UserID:    1,
+		Username:  "alice",
+		TokenID:   999,
+		ModelName: "gpt-a",
+		CreatedAt: 7200,
+		Count:     1,
+		Quota:     25,
+		TokenUsed: 10,
+	})
+
+	allRows, err := GetAllQuotaDatesByKey(3600, 7200, "")
+	require.NoError(t, err)
+	require.Len(t, allRows, 3)
+
+	byToken := make(map[int]*KeyQuotaData, len(allRows))
+	for _, row := range allRows {
+		byToken[row.TokenID] = row
+	}
+	require.Equal(t, &KeyQuotaData{
+		TokenID:    11,
+		ApikeyName: "研发密钥A",
+		TokenName:  "dev-a",
+		CreatedAt:  3600,
+		Count:      5,
+		Quota:      250,
+		TokenUsed:  100,
+	}, byToken[11])
+	require.Equal(t, &KeyQuotaData{
+		TokenID:   22,
+		TokenName: "fallback-name",
+		CreatedAt: 3600,
+		Count:     4,
+		Quota:     200,
+		TokenUsed: 80,
+	}, byToken[22])
+	require.Equal(t, &KeyQuotaData{
+		TokenID:   999,
+		CreatedAt: 7200,
+		Count:     1,
+		Quota:     25,
+		TokenUsed: 10,
+	}, byToken[999])
+
+	aliceRows, err := GetAllQuotaDatesByKey(3600, 7200, "alice")
+	require.NoError(t, err)
+	require.Len(t, aliceRows, 2)
+	for _, row := range aliceRows {
+		require.NotEqual(t, 22, row.TokenID)
+	}
+
+	userRows, err := GetQuotaDatesByKeyForUser(1, 3600, 7200)
+	require.NoError(t, err)
+	require.Len(t, userRows, 2)
+	for _, row := range userRows {
+		require.NotEqual(t, 22, row.TokenID)
+	}
+
+	emptyRows, err := GetQuotaDatesByKeyForUser(0, 3600, 7200)
+	require.NoError(t, err)
+	require.Empty(t, emptyRows)
+}

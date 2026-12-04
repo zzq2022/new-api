@@ -67,8 +67,8 @@ import {
   buildQueryParams,
   flowNodeFilterFromSankeyDatum,
   flowSankeyDatumValue,
-  getDefaultDays,
   getFlowStages,
+  resolveDashboardTimeRange,
 } from '@/features/dashboard/lib'
 import {
   compactFlowSelectionLabel,
@@ -88,7 +88,6 @@ import { formatQuota } from '@/lib/format'
 import { ROLE } from '@/lib/roles'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { useThemeColor } from '@/lib/theme-color'
-import { computeTimeRange } from '@/lib/time'
 import { useChartTheme } from '@/lib/use-chart-theme'
 import { cn } from '@/lib/utils'
 import { VCHART_OPTION } from '@/lib/vchart'
@@ -315,17 +314,8 @@ export function FlowCharts(props: FlowChartsProps) {
   }
 
   const timeRange = useMemo(
-    () =>
-      computeTimeRange(
-        getDefaultDays(props.filters?.time_granularity),
-        props.filters?.start_timestamp,
-        props.filters?.end_timestamp
-      ),
-    [
-      props.filters?.end_timestamp,
-      props.filters?.start_timestamp,
-      props.filters?.time_granularity,
-    ]
+    () => resolveDashboardTimeRange(props.filters),
+    [props.filters]
   )
   const flowQueryParams = useMemo(
     () => buildQueryParams(timeRange, props.filters),

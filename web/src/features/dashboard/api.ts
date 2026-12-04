@@ -20,6 +20,7 @@ import { api } from '@/lib/api'
 
 import type {
   FlowQuotaDataItem,
+  KeyQuotaDataItem,
   QuotaDataItem,
   UptimeGroupResult,
 } from './types'
@@ -61,6 +62,22 @@ export async function getUserQuotaDataByUsers(params: {
 }) {
   const res = await api.get<{ success: boolean; data: QuotaDataItem[] }>(
     '/api/data/users',
+    { params }
+  )
+  return res.data
+}
+
+export async function getQuotaDatesByKeys(
+  params: {
+    start_timestamp: number
+    end_timestamp: number
+    username?: string
+  },
+  isAdmin = false
+) {
+  const endpoint = isAdmin ? '/api/data/keys' : '/api/data/keys/self'
+  const res = await api.get<{ success: boolean; data: KeyQuotaDataItem[] }>(
+    endpoint,
     { params }
   )
   return res.data

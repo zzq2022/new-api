@@ -20,12 +20,20 @@ import { dataScheme as vchartDefaultDataScheme } from '@visactor/vchart/esm/them
 
 import { MAX_CHART_TREND_POINTS } from '@/features/dashboard/constants'
 import type {
-  QuotaDataItem,
+  KeyAnalyticsMetric,
+  KeyQuotaDataItem,
+  KeyUsageSummaryRow,
   ProcessedChartData,
+  ProcessedKeyChartData,
   ProcessedUserChartData,
+  QuotaDataItem,
 } from '@/features/dashboard/types'
 import { getCurrencyDisplay } from '@/lib/currency'
-import { formatChartTime, type TimeGranularity } from '@/lib/time'
+import {
+  formatChartTime,
+  formatDate,
+  type TimeGranularity,
+} from '@/lib/time'
 
 type TFunction = (key: string) => string
 type TooltipLineItem = {
@@ -958,5 +966,302 @@ export function processUserChartData(
       background: { fill: 'transparent' },
       animation: true,
     },
+  }
+}
+
+export interface KeyChartLabelResolvers {
+  deletedKeyLabel?: (tokenId: number) => string
+  unknownLabel?: string
+}
+
+export function resolveApiKeyDisplayName(
+  item: KeyQuotaDataItem,
+  labels?: KeyChartLabelResolvers
+): string {
+  const apikeyName = item.apikey_name?.trim()
+  if (apikeyName) return apikeyName
+  const tokenName = item.token_name?.trim()
+  if (tokenName) return tokenName
+  if (item.token_id > 0) {
+    return labels?.deletedKeyLabel?.(item.token_id) ?? `Deleted (${item.token_id})`
+  }
+  return labels?.unknownLabel ?? 'Unknown'
+}
+
+const KEY_METRIC_META: Record<
+  KeyAnalyticsMetric,
+  {
+    trendTitleKey: string
+    getItemValue: (item: KeyQuotaDataItem) => number
+    getRowValue: (row: KeyUsageSummaryRow) => number
+  }
+> = {
+  requests: {
+    trendTitleKey: 'User Key Call Count Trend',
+    getItemValue: (item) => Number(item.count) || 0,
+    getRowValue: (row) => row.count,
+  },
+  tokens: {
+    trendTitleKey: 'User Key Token Trend',
+    getItemValue: (item) => Number(item.token_used) || 0,
+    getRowValue: (row) => row.tokenUsed,
+  },
+  quota: {
+    trendTitleKey: 'User Key Quota Trend',
+    getItemValue: (item) => Number(item.quota) || 0,
+    getRowValue: (row) => row.quota,
+  },
+}
+
+export function processKeyChartData(
+  data: KeyQuotaDataItem[],
+  timeGranularity: TimeGranularity = 'day',
+  t?: TFunction,
+  limit = 10,
+  labels?: KeyChartLabelResolvers,
+  metric: KeyAnalyticsMetric = 'requests'
+): ProcessedKeyChartData {
+  const tt: TFunction = t ?? ((x) => x)
+  const meta = KEY_METRIC_META[metric]
+  const formatInt = (value: number) =>
+    Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(value)
+  const formatMetricValue = (value: number) =>
+    metric === 'quota' ? renderQuotaCompat(value, 2) : formatInt(value)
+
+  const emptyResult: ProcessedKeyChartData = {
+    spec_key_trend: {
+      type: 'area',
+      data: [{ id: 'keyTrendData', values: [] }],
+      xField: 'Time',
+      yField: 'Value',
+      seriesField: 'KeyName',
+      title: {
+        visible: true,
+        text: tt(meta.trendTitleKey),
+        subtext: tt('No data available'),
+      },
+      legends: { visible: true, selectMode: 'single' },
+      color: { type: 'ordinal', range: USER_COLORS },
+      point: { visible: false },
+      background: { fill: 'transparent' },
+    },
+    summaryRows: [],
+    totals: {
+      count: 0,
+      tokenUsed: 0,
+      quota: 0,
+    },
+  }
+
+  if (!data || data.length === 0) return emptyResult
+
+  const keyTotalMap = new Map<string, Omit<KeyUsageSummaryRow, 'date'>>()
+  const dailySummaryMap = new Map<string, KeyUsageSummaryRow>()
+  const totals = {
+    count: 0,
+    tokenUsed: 0,
+    quota: 0,
+  }
+
+  data.forEach((item) => {
+    const keyName = resolveApiKeyDisplayName(item, labels)
+    const date = formatDate(Number(item.created_at) || 0)
+    const count = Number(item.count) || 0
+    const tokenUsed = Number(item.token_used) || 0
+    const quota = Number(item.quota) || 0
+    totals.count += count
+    totals.tokenUsed += tokenUsed
+    totals.quota += quota
+
+    const keyTotal = keyTotalMap.get(keyName)
+    if (keyTotal) {
+      keyTotal.count += count
+      keyTotal.tokenUsed += tokenUsed
+      keyTotal.quota += quota
+    } else {
+      keyTotalMap.set(keyName, {
+        keyName,
+        count,
+        tokenUsed,
+        quota,
+      })
+    }
+
+    const dailyKey = `${date}\u0000${keyName}`
+    const dailyRow = dailySummaryMap.get(dailyKey)
+    if (dailyRow) {
+      dailyRow.count += count
+      dailyRow.tokenUsed += tokenUsed
+      dailyRow.quota += quota
+    } else {
+      dailySummaryMap.set(dailyKey, {
+        date,
+        keyName,
+        count,
+        tokenUsed,
+        quota,
+      })
+    }
+  })
+
+  const getTotalsMetricValue = (row: Omit<KeyUsageSummaryRow, 'date'>) =>
+    meta.getRowValue({ ...row, date: '' })
+
+  const topRows = [...keyTotalMap.values()]
+    .sort((a, b) => {
+      const diff = getTotalsMetricValue(b) - getTotalsMetricValue(a)
+      if (diff !== 0) return diff
+      if (b.count !== a.count) return b.count - a.count
+      if (b.tokenUsed !== a.tokenUsed) return b.tokenUsed - a.tokenUsed
+      return a.keyName.localeCompare(b.keyName)
+    })
+    .slice(0, limit)
+
+  const summaryRows = [...dailySummaryMap.values()].sort((a, b) => {
+    const dateDiff = b.date.localeCompare(a.date)
+    if (dateDiff !== 0) return dateDiff
+    const diff = meta.getRowValue(b) - meta.getRowValue(a)
+    if (diff !== 0) return diff
+    if (b.count !== a.count) return b.count - a.count
+    if (b.tokenUsed !== a.tokenUsed) return b.tokenUsed - a.tokenUsed
+    return a.keyName.localeCompare(b.keyName)
+  })
+
+  const topKeys = topRows.map((row) => row.keyName)
+  const topKeySet = new Set(topKeys)
+  const totalTopMetricValue = topRows.reduce(
+    (sum, row) => sum + getTotalsMetricValue(row),
+    0
+  )
+
+  const keyColorMap = topKeys.reduce<Record<string, string>>(
+    (acc, keyName, index) => {
+      acc[keyName] = USER_COLORS[index % USER_COLORS.length]
+      return acc
+    },
+    {}
+  )
+
+  const timeKeyMap = new Map<string, Map<string, number>>()
+  const timeTimestamps = new Map<string, number>()
+
+  data.forEach((item) => {
+    const ts = Number(item.created_at)
+    const timeKey = formatChartTime(ts, timeGranularity)
+    timeTimestamps.set(timeKey, Math.min(timeTimestamps.get(timeKey) ?? ts, ts))
+    const keyName = resolveApiKeyDisplayName(item, labels)
+    if (!topKeySet.has(keyName)) return
+    let map = timeKeyMap.get(timeKey)
+    if (!map) {
+      map = new Map()
+      timeKeyMap.set(timeKey, map)
+    }
+    map.set(keyName, (map.get(keyName) || 0) + meta.getItemValue(item))
+  })
+
+  const sortedTimePoints = [...timeTimestamps]
+    .sort((a, b) => a[1] - b[1])
+    .map(([time]) => time)
+  const trendValues: Array<{
+    Time: string
+    KeyName: string
+    Value: number
+  }> = []
+
+  sortedTimePoints.forEach((time) => {
+    topKeys.forEach((keyName) => {
+      trendValues.push({
+        Time: time,
+        KeyName: keyName,
+        Value: timeKeyMap.get(time)?.get(keyName) || 0,
+      })
+    })
+  })
+
+  return {
+    spec_key_trend: {
+      type: 'area',
+      data: [{ id: 'keyTrendData', values: trendValues }],
+      xField: 'Time',
+      yField: 'Value',
+      seriesField: 'KeyName',
+      stack: false,
+      title: {
+        visible: true,
+        text: tt(meta.trendTitleKey),
+        subtext: `${tt('Total:')} ${formatMetricValue(totalTopMetricValue)}`,
+      },
+      legends: { visible: true, selectMode: 'single' },
+      axes: [
+        { orient: 'bottom', type: 'band' },
+        {
+          orient: 'left',
+          type: 'linear',
+          label: {
+            formatMethod: (value: number) =>
+              formatMetricValue(Number(value) || 0),
+          },
+        },
+      ],
+      tooltip: {
+        mark: {
+          content: [
+            {
+              key: (datum: Record<string, unknown>) => datum?.KeyName,
+              value: (datum: Record<string, unknown>) =>
+                formatMetricValue(Number(datum?.Value) || 0),
+            },
+          ],
+        },
+        dimension: {
+          content: [
+            {
+              key: (datum: Record<string, unknown>) => datum?.KeyName,
+              value: (datum: Record<string, unknown>) =>
+                Number(datum?.Value) || 0,
+            },
+          ],
+          updateContent: (
+            array: Array<{
+              key: string
+              value: string | number
+            }>
+          ) => {
+            array.sort(
+              (a, b) => (Number(b.value) || 0) - (Number(a.value) || 0)
+            )
+            let sum = 0
+            for (let i = 0; i < array.length; i++) {
+              const v = Number(array[i].value) || 0
+              sum += v
+              array[i].value = formatMetricValue(v)
+            }
+            array.unshift({
+              key: tt('Total:'),
+              value: formatMetricValue(sum),
+            })
+            return array
+          },
+        },
+      },
+      area: {
+        style: {
+          fillOpacity: 0.15,
+          curveType: 'monotone',
+        },
+      },
+      line: {
+        style: {
+          lineWidth: 2,
+          curveType: 'monotone',
+        },
+      },
+      point: { visible: false },
+      color: { specified: keyColorMap },
+      background: { fill: 'transparent' },
+      animation: true,
+    },
+    summaryRows,
+    totals,
   }
 }

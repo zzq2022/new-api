@@ -16,12 +16,22 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
-import type { QuotaDataItem } from '@/features/dashboard/types'
-import type { TimeGranularity } from '@/lib/time'
+import {
+  buildDefaultDashboardFilters,
+  normalizeDashboardFilters,
+  resolveDashboardTimeRange,
+} from '@/features/dashboard/lib/filters'
+import type { KeyQuotaDataItem, QuotaDataItem } from '@/features/dashboard/types'
+import { formatDate, type TimeGranularity } from '@/lib/time'
 
-import { processChartData, processUserChartData } from '../charts'
+import {
+  processChartData,
+  processKeyChartData,
+  processUserChartData,
+  resolveApiKeyDisplayName,
+} from '../charts'
 
 const cases: Array<{
   granularity: TimeGranularity
@@ -29,52 +39,52 @@ const cases: Array<{
   interval: number
   labels: string[]
 }> = [
-  {
-    granularity: 'hour',
-    start: '2025-12-31T20:00:00',
-    interval: 3600,
-    labels: [
-      '12-31 20:00',
-      '12-31 21:00',
-      '12-31 22:00',
-      '12-31 23:00',
-      '01-01 00:00',
-      '01-01 01:00',
-      '01-01 02:00',
-      '01-01 03:00',
-    ],
-  },
-  {
-    granularity: 'day',
-    start: '2025-12-27T12:00:00',
-    interval: 86400,
-    labels: [
-      '12-27',
-      '12-28',
-      '12-29',
-      '12-30',
-      '12-31',
-      '01-01',
-      '01-02',
-      '01-03',
-    ],
-  },
-  {
-    granularity: 'week',
-    start: '2025-11-29T12:00:00',
-    interval: 604800,
-    labels: [
-      '11-29 - 12-05',
-      '12-06 - 12-12',
-      '12-13 - 12-19',
-      '12-20 - 12-26',
-      '12-27 - 01-02',
-      '01-03 - 01-09',
-      '01-10 - 01-16',
-      '01-17 - 01-23',
-    ],
-  },
-]
+    {
+      granularity: 'hour',
+      start: '2025-12-31T20:00:00',
+      interval: 3600,
+      labels: [
+        '12-31 20:00',
+        '12-31 21:00',
+        '12-31 22:00',
+        '12-31 23:00',
+        '01-01 00:00',
+        '01-01 01:00',
+        '01-01 02:00',
+        '01-01 03:00',
+      ],
+    },
+    {
+      granularity: 'day',
+      start: '2025-12-27T12:00:00',
+      interval: 86400,
+      labels: [
+        '12-27',
+        '12-28',
+        '12-29',
+        '12-30',
+        '12-31',
+        '01-01',
+        '01-02',
+        '01-03',
+      ],
+    },
+    {
+      granularity: 'week',
+      start: '2025-11-29T12:00:00',
+      interval: 604800,
+      labels: [
+        '11-29 - 12-05',
+        '12-06 - 12-12',
+        '12-13 - 12-19',
+        '12-20 - 12-26',
+        '12-27 - 01-02',
+        '01-03 - 01-09',
+        '01-10 - 01-16',
+        '01-17 - 01-23',
+      ],
+    },
+  ]
 
 function unorderedUsage(start: string, interval: number): QuotaDataItem[] {
   const first = new Date(start).getTime() / 1000
@@ -152,5 +162,260 @@ describe.each(cases)('dashboard $granularity chart chronology', (scenario) => {
         )
       ).toEqual([0, 0, 0, 0, 0, 0, 8])
     }
+  })
+
+  test('orders API key buckets across New Year while aggregating repeated labels', () => {
+    const data: KeyQuotaDataItem[] = unorderedUsage(
+      scenario.start,
+      scenario.interval
+    ).map((row) => ({
+      token_id: 11,
+      apikey_name: 'Primary Key',
+      token_name: 'primary',
+      created_at: row.created_at,
+      count: row.count,
+      token_used: (row.count ?? 0) * 100,
+      quota: row.quota,
+    }))
+    const original = structuredClone(data)
+    const result = processKeyChartData(data, scenario.granularity)
+    const values: Array<{ Time: string; KeyName: string; Value: number }> =
+      result.spec_key_trend.data[0].values
+
+    expect(values.map((row) => row.Time)).toEqual(scenario.labels)
+    expect(values.map((row) => row.Value)).toEqual([11, 2, 3, 4, 5, 6, 7, 8])
+    expect(data).toEqual(original)
+  })
+})
+
+describe('API key analytics chart aggregation', () => {
+  test('aggregates call counts, tokens, and quota by apikey_name with summary rows and metric sorting', () => {
+    const rows: KeyQuotaDataItem[] = [
+      {
+        token_id: 1,
+        apikey_name: 'Prod Gateway',
+        token_name: 'prod-1',
+        created_at: 1700000000,
+        count: 6,
+        token_used: 1200,
+        quota: 100,
+      },
+      {
+        token_id: 2,
+        apikey_name: 'Prod Gateway',
+        token_name: 'prod-2',
+        created_at: 1700003600,
+        count: 4,
+        token_used: 800,
+        quota: 50,
+      },
+      {
+        token_id: 3,
+        apikey_name: '',
+        token_name: 'fallback-token',
+        created_at: 1700000000,
+        count: 7,
+        token_used: 9500,
+        quota: 80,
+      },
+      {
+        token_id: 4,
+        created_at: 1700000000,
+        count: 2,
+        token_used: 300,
+        quota: 20,
+      },
+      {
+        token_id: 0,
+        created_at: 1700000000,
+        count: 1,
+        token_used: 100,
+        quota: 10,
+      },
+    ]
+
+    expect(
+      resolveApiKeyDisplayName(rows[3], {
+        deletedKeyLabel: (id) => `Deleted (${id})`,
+        unknownLabel: 'Unknown',
+      })
+    ).toBe('Deleted (4)')
+    expect(
+      resolveApiKeyDisplayName(rows[4], {
+        deletedKeyLabel: (id) => `Deleted (${id})`,
+        unknownLabel: 'Unknown',
+      })
+    ).toBe('Unknown')
+
+    const resolvers = {
+      deletedKeyLabel: (id: number) => `Deleted (${id})`,
+      unknownLabel: 'Unknown',
+    }
+    const byRequests = processKeyChartData(
+      rows,
+      'hour',
+      undefined,
+      2,
+      resolvers,
+      'requests'
+    )
+
+    expect(byRequests.spec_key_trend.title).toEqual({
+      visible: true,
+      text: 'User Key Call Count Trend',
+      subtext: 'Total: 17',
+    })
+    expect(byRequests.spec_key_trend.data[0].values).toEqual([
+      { Time: '11-14 22:00', KeyName: 'Prod Gateway', Value: 6 },
+      { Time: '11-14 22:00', KeyName: 'fallback-token', Value: 7 },
+      { Time: '11-14 23:00', KeyName: 'Prod Gateway', Value: 4 },
+      { Time: '11-14 23:00', KeyName: 'fallback-token', Value: 0 },
+    ])
+    expect(byRequests.summaryRows).toHaveLength(4)
+    expect(byRequests.summaryRows[0].date).toBe(formatDate(1700000000))
+    expect(byRequests.totals).toEqual({
+      count: 20,
+      tokenUsed: 11900,
+      quota: 260,
+    })
+
+    const byTokens = processKeyChartData(
+      rows,
+      'hour',
+      undefined,
+      2,
+      resolvers,
+      'tokens'
+    )
+    expect(byTokens.spec_key_trend.title).toEqual({
+      visible: true,
+      text: 'User Key Token Trend',
+      subtext: 'Total: 11,500',
+    })
+    expect(byTokens.summaryRows[0].keyName).toBe('fallback-token')
+  })
+
+  test('groups summary rows per date and key sorted newest date first', () => {
+    const dayTwoTs = 1700000000
+    const dayOneTs = dayTwoTs - 86400
+    const rows: KeyQuotaDataItem[] = [
+      {
+        token_id: 1,
+        apikey_name: 'Alpha Key',
+        token_name: 'alpha-1',
+        created_at: dayOneTs,
+        count: 5,
+        token_used: 500,
+        quota: 50,
+      },
+      {
+        token_id: 2,
+        apikey_name: 'Beta Key',
+        token_name: 'beta-1',
+        created_at: dayOneTs + 3600,
+        count: 10,
+        token_used: 1000,
+        quota: 100,
+      },
+      {
+        token_id: 1,
+        apikey_name: 'Alpha Key',
+        token_name: 'alpha-1',
+        created_at: dayTwoTs,
+        count: 2,
+        token_used: 200,
+        quota: 20,
+      },
+    ]
+
+    const result = processKeyChartData(rows, 'day', undefined, 10, undefined, 'requests')
+
+    expect(result.summaryRows).toEqual([
+      {
+        date: formatDate(dayTwoTs),
+        keyName: 'Alpha Key',
+        count: 2,
+        tokenUsed: 200,
+        quota: 20,
+      },
+      {
+        date: formatDate(dayOneTs),
+        keyName: 'Beta Key',
+        count: 10,
+        tokenUsed: 1000,
+        quota: 100,
+      },
+      {
+        date: formatDate(dayOneTs),
+        keyName: 'Alpha Key',
+        count: 5,
+        tokenUsed: 500,
+        quota: 50,
+      },
+    ])
+    expect(result.totals).toEqual({ count: 17, tokenUsed: 1700, quota: 170 })
+  })
+
+  test('returns empty trend and summary rows when key data is empty', () => {
+    const result = processKeyChartData([], 'day')
+    expect(result.spec_key_trend.data[0].values).toEqual([])
+    expect(result.summaryRows).toEqual([])
+    expect(result.totals).toEqual({ count: 0, tokenUsed: 0, quota: 0 })
+    expect(result.spec_key_trend.title.subtext).toBe('No data available')
+  })
+})
+
+describe('shared dashboard time range filters', () => {
+  test('resolves preset ranges dynamically to current clock without freezing timestamps', () => {
+    const filters = buildDefaultDashboardFilters({
+      consumptionDistributionChart: 'bar',
+      modelAnalyticsChart: 'trend',
+      defaultTimeRangeDays: 7,
+      defaultTimeGranularity: 'day',
+    })
+    expect(filters).toEqual({
+      selected_range: 7,
+      start_timestamp: undefined,
+      end_timestamp: undefined,
+      time_granularity: 'day',
+      username: '',
+    })
+
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-04T10:00:00Z'))
+      const first = resolveDashboardTimeRange(filters)
+      expect(first).toEqual({
+        start_timestamp: Math.floor(new Date('2026-11-27T10:00:00Z').getTime() / 1000),
+        end_timestamp: Math.floor(new Date('2026-12-04T10:00:00Z').getTime() / 1000),
+        invalidRange: false,
+      })
+
+      vi.setSystemTime(new Date('2026-12-04T10:05:00Z'))
+      const second = resolveDashboardTimeRange(filters)
+      expect(second.end_timestamp - first.end_timestamp).toBe(300)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('normalizes custom range without stripping null selected_range and flags reversed bounds', () => {
+    const start = new Date('2026-12-04T10:00:00Z')
+    const end = new Date('2026-12-03T10:00:00Z')
+    const normalized = normalizeDashboardFilters({
+      selected_range: null,
+      start_timestamp: start,
+      end_timestamp: end,
+      time_granularity: 'hour',
+      username: '  zzq02 ',
+    })
+    expect(normalized).toEqual({
+      selected_range: null,
+      start_timestamp: start,
+      end_timestamp: end,
+      time_granularity: 'hour',
+      username: 'zzq02',
+    })
+    expect(resolveDashboardTimeRange(normalized).invalidRange).toBe(true)
   })
 })

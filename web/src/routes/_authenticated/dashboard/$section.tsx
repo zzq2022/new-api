@@ -20,14 +20,19 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { Dashboard } from '@/features/dashboard'
 import {
-  DASHBOARD_SECTION_IDS,
+  type DashboardSectionId,
   DASHBOARD_DEFAULT_SECTION,
+  DASHBOARD_HIDDEN_SECTIONS,
+  DASHBOARD_SECTION_IDS,
 } from '@/features/dashboard/section-registry'
 
 export const Route = createFileRoute('/_authenticated/dashboard/$section')({
   beforeLoad: ({ params }) => {
     const validSections = DASHBOARD_SECTION_IDS as unknown as string[]
-    if (!validSections.includes(params.section)) {
+    if (
+      !validSections.includes(params.section) ||
+      DASHBOARD_HIDDEN_SECTIONS.has(params.section as DashboardSectionId)
+    ) {
       throw redirect({
         to: '/dashboard/$section',
         params: { section: DASHBOARD_DEFAULT_SECTION },

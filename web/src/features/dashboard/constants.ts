@@ -62,8 +62,9 @@ export const MODEL_ANALYTICS_CHART_OPTIONS = [
 ] as const
 
 export const EMPTY_DASHBOARD_FILTERS: DashboardFilters = {
+  selected_range: DEFAULT_DASHBOARD_CHART_PREFERENCES.defaultTimeRangeDays,
   start_timestamp: undefined,
   end_timestamp: undefined,
-  time_granularity: 'hour',
+  time_granularity: DEFAULT_TIME_GRANULARITY,
   username: '',
 }

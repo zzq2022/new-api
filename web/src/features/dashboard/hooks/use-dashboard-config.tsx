@@ -56,14 +56,6 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
       getValue: (stat) => stat?.rpm ?? 0,
     },
     {
-      key: 'quota',
-      title: t('Total Quota'),
-      description: t('Statistical quota'),
-      icon: Coins,
-      iconTone: 'success',
-      getValue: (stat) => stat?.quota ?? 0,
-    },
-    {
       key: 'tokens',
       title: t('Total Tokens'),
       description: t('Statistical tokens'),
@@ -104,6 +96,14 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
       iconTone: 'warning',
       getValue: (stat, timeRangeMinutes = 1) =>
         safeDivide(stat?.tpm ?? 0, timeRangeMinutes),
+    },
+    {
+      key: 'quota',
+      title: t('Total Quota'),
+      description: t('Statistical quota'),
+      icon: Coins,
+      iconTone: 'success',
+      getValue: (stat) => stat?.quota ?? 0,
     },
   ]
 }

@@ -6,7 +6,7 @@ services:
       context: .
       dockerfile: Dockerfile
     image: new-api:local
-    container_name: new-api
+    container_name: modelgw
     restart: unless-stopped
     command: --log-dir /app/logs
     ports:
@@ -27,7 +27,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: new-api-redis
+    container_name: modelgw-redis
     restart: unless-stopped
     command: redis-server --requirepass 123456
     volumes:
@@ -35,7 +35,7 @@ services:
 
   postgres:
     image: postgres:15-alpine
-    container_name: new-api-pg
+    container_name: modelgw-pg
     restart: unless-stopped
     environment:
       POSTGRES_USER: root

@@ -35,6 +35,16 @@ export interface QuotaDataItem {
   quota?: number
 }
 
+export interface KeyQuotaDataItem {
+  token_id: number
+  apikey_name?: string
+  token_name?: string
+  created_at: number
+  token_used?: number
+  count?: number
+  quota?: number
+}
+
 export interface FlowQuotaDataItem {
   user_id?: number
   username?: string
@@ -187,9 +197,10 @@ export interface UptimeGroupResult {
 // ============================================================================
 
 export interface DashboardFilters {
+  selected_range: number | null
   start_timestamp?: Date
   end_timestamp?: Date
-  time_granularity?: TimeGranularity
+  time_granularity: TimeGranularity
   username?: string
 }
 
@@ -210,6 +221,13 @@ export interface UserChartsFilters {
   timeGranularity: TimeGranularity
   selectedRange: number
   topUserLimit: number
+}
+
+export type KeyAnalyticsMetric = 'requests' | 'tokens' | 'quota'
+
+export interface KeyChartOptions {
+  topKeyLimit: number
+  metric: KeyAnalyticsMetric
 }
 
 // ============================================================================
@@ -251,6 +269,24 @@ export interface ProcessedChartData {
 export interface ProcessedUserChartData {
   spec_user_rank: VChartSpec
   spec_user_trend: VChartSpec
+}
+
+export interface KeyUsageSummaryRow {
+  date: string
+  keyName: string
+  count: number
+  tokenUsed: number
+  quota: number
+}
+
+export interface ProcessedKeyChartData {
+  spec_key_trend: VChartSpec
+  summaryRows: KeyUsageSummaryRow[]
+  totals: {
+    count: number
+    tokenUsed: number
+    quota: number
+  }
 }
 
 // ============================================================================

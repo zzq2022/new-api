@@ -59,20 +59,32 @@ function isTimeRangePresetDays(value: unknown): value is number {
   return TIME_RANGE_PRESETS.some((preset) => preset.days === value)
 }
 
-export function cleanFilters<T extends Record<string, unknown>>(
-  filters: T
-): Partial<T> {
-  const cleaned: Partial<T> = {}
-  for (const [key, value] of Object.entries(filters)) {
-    if (value === undefined || value === null) continue
-    if (typeof value === 'string') {
-      const trimmed = value.trim()
-      if (trimmed) cleaned[key as keyof T] = trimmed as T[keyof T]
-      continue
+export function normalizeDashboardFilters(
+  filters: DashboardFilters,
+  fallbackDays = getSavedChartPreferences().defaultTimeRangeDays
+): DashboardFilters {
+  const username = filters.username?.trim() || undefined
+  if (filters.selected_range !== null) {
+    return {
+      selected_range: filters.selected_range,
+      time_granularity: filters.time_granularity,
+      username,
     }
-    cleaned[key as keyof T] = value as T[keyof T]
   }
-  return cleaned
+  if (!filters.start_timestamp && !filters.end_timestamp) {
+    return {
+      selected_range: fallbackDays,
+      time_granularity: filters.time_granularity,
+      username,
+    }
+  }
+  return {
+    selected_range: null,
+    start_timestamp: filters.start_timestamp,
+    end_timestamp: filters.end_timestamp,
+    time_granularity: filters.time_granularity,
+    username,
+  }
 }
 
 export function getSavedGranularity(
@@ -143,12 +155,40 @@ export function getDefaultDays(granularity?: TimeGranularity): number {
 export function buildDefaultDashboardFilters(
   preferences: DashboardChartPreferences = getSavedChartPreferences()
 ): DashboardFilters {
-  const { start, end } = getRollingDateRange(preferences.defaultTimeRangeDays)
   return {
     ...EMPTY_DASHBOARD_FILTERS,
-    start_timestamp: start,
-    end_timestamp: end,
+    selected_range: preferences.defaultTimeRangeDays,
     time_granularity: preferences.defaultTimeGranularity,
+  }
+}
+
+export function resolveDashboardTimeRange(
+  filters: DashboardFilters | undefined,
+  fallbackDays = getSavedChartPreferences().defaultTimeRangeDays
+): {
+  start_timestamp: number
+  end_timestamp: number
+  invalidRange: boolean
+} {
+  const selectedRange = filters?.selected_range
+  if (selectedRange !== undefined && selectedRange !== null) {
+    const { start, end } = getRollingDateRange(selectedRange)
+    return {
+      start_timestamp: Math.floor(start.getTime() / 1000),
+      end_timestamp: Math.floor(end.getTime() / 1000),
+      invalidRange: false,
+    }
+  }
+
+  const fallback = getRollingDateRange(fallbackDays)
+  const start = filters?.start_timestamp ?? fallback.start
+  const end = filters?.end_timestamp ?? fallback.end
+  const startTs = Math.floor(start.getTime() / 1000)
+  const endTs = Math.floor(end.getTime() / 1000)
+  return {
+    start_timestamp: startTs,
+    end_timestamp: endTs,
+    invalidRange: startTs > endTs,
   }
 }
 

@@ -82,6 +82,10 @@ func AdminInspectMCPServer(c *gin.Context) {
 		common.ApiErrorT(c, "MCP server not found")
 		return
 	}
+	if server.ProtocolType == MCPProtocolAPITool {
+		common.ApiErrorT(c, "Client-direct API tool does not support MCP inspection")
+		return
+	}
 	common.ApiSuccessT(c, "", inspectMCPServer(c.Request.Context(), server, input.Mode))
 }
 

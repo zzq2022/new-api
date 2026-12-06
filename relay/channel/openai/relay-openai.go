@@ -121,6 +121,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	var secondLastStreamData string // 保留倒数第二个stream data；部分兼容网关把完整usage放在倒数第二个事件
 	seenStreamToolCalls := make(map[string]struct{})
 	var streamFunctionCallNames []string
+	var streamCapture completionCapture
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
 		if lastStreamData != "" {
@@ -135,7 +136,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			}
 
 			lastStreamData = data
-			observeStreamChoices(info, data, seenStreamToolCalls, &streamFunctionCallNames)
+			observeStreamChoices(info, data, seenStreamToolCalls, &streamFunctionCallNames, &streamCapture)
 			if err := processTokenData(info, data, &responseTextBuilder, &toolCount); err != nil {
 				logger.LogError(c, common.LogText("error processing stream token data: %s", err.Error()))
 				sr.Error(err)
@@ -192,20 +193,92 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		info.CountBillableToolCall(dto.BuildInCallFunctionCall, name)
 	}
 
-	streamResponseText := responseTextBuilder.String()
-	if len(streamResponseText) > 20000 {
-		streamResponseText = streamResponseText[:20000] + "... [truncated]"
-	}
-	info.CapturedCompletion = streamResponseText
+	info.CapturedCompletion = streamCapture.String()
 
 	HandleFinalResponse(c, info, lastStreamData, responseId, createAt, model, systemFingerprint, usage, containStreamUsage)
 
 	return usage, nil
 }
 
+const (
+	maxCapturedCompletionRunes = 4000
+	maxCapturedToolArgRunes    = 500
+)
+
+type capturedToolCall struct {
+	name string
+	args strings.Builder
+}
+
+type completionCapture struct {
+	content    strings.Builder
+	toolCalls  []*capturedToolCall
+	toolBySlot map[string]*capturedToolCall
+}
+
+func truncateRunes(s string, maxRunes int) string {
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	return string(runes[:maxRunes]) + "... [truncated]"
+}
+
+func (cc *completionCapture) appendContent(text string) {
+	if text == "" || cc.content.Len() >= maxCapturedCompletionRunes*4 {
+		return
+	}
+	cc.content.WriteString(text)
+}
+
+func (cc *completionCapture) appendToolCallDelta(slotKey, name, args string) {
+	if name == "" && args == "" {
+		return
+	}
+	if cc.toolBySlot == nil {
+		cc.toolBySlot = make(map[string]*capturedToolCall)
+	}
+	entry, ok := cc.toolBySlot[slotKey]
+	if !ok {
+		entry = &capturedToolCall{}
+		cc.toolBySlot[slotKey] = entry
+		cc.toolCalls = append(cc.toolCalls, entry)
+	}
+	if name != "" {
+		entry.name = name
+	}
+	if args != "" && entry.args.Len() < maxCapturedToolArgRunes*4 {
+		entry.args.WriteString(args)
+	}
+}
+
+func (cc *completionCapture) String() string {
+	var b strings.Builder
+	if text := strings.TrimSpace(cc.content.String()); text != "" {
+		b.WriteString(text)
+	}
+	for _, tc := range cc.toolCalls {
+		name := strings.TrimSpace(tc.name)
+		if name == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString("[Tool Call] ")
+		b.WriteString(name)
+		if rawArgs := strings.TrimSpace(tc.args.String()); rawArgs != "" {
+			b.WriteString("(")
+			b.WriteString(truncateRunes(rawArgs, maxCapturedToolArgRunes))
+			b.WriteString(")")
+		}
+	}
+	return truncateRunes(b.String(), maxCapturedCompletionRunes)
+}
+
 // observeStreamChoices collects billable function call names and records the
 // finish reason facts used by health sampling from one parsed chunk.
-func observeStreamChoices(info *relaycommon.RelayInfo, data string, seen map[string]struct{}, names *[]string) {
+func observeStreamChoices(info *relaycommon.RelayInfo, data string, seen map[string]struct{}, names *[]string, capture *completionCapture) {
 	var streamResponse dto.ChatCompletionsStreamResponse
 	if err := common.UnmarshalJsonStr(data, &streamResponse); err != nil {
 		return
@@ -217,14 +290,21 @@ func observeStreamChoices(info *relaycommon.RelayInfo, data string, seen map[str
 			}
 			info.StreamStatus.MarkCompleted()
 		}
+		if capture != nil {
+			capture.appendContent(choice.Delta.GetContentString())
+		}
 		for i, tc := range choice.Delta.ToolCalls {
-			name := strings.TrimSpace(tc.Function.Name)
-			if name == "" {
-				continue
-			}
 			toolIdx := i
 			if tc.Index != nil {
 				toolIdx = *tc.Index
+			}
+			name := strings.TrimSpace(tc.Function.Name)
+			if capture != nil {
+				slotKey := fmt.Sprintf("%d\x00%d", choice.Index, toolIdx)
+				capture.appendToolCallDelta(slotKey, name, tc.Function.Arguments)
+			}
+			if name == "" {
+				continue
 			}
 			fallbackKey := fmt.Sprintf("index\x00%d\x00%d\x00%s", choice.Index, toolIdx, name)
 			activeKey := fmt.Sprintf("active\x00%d\x00%d\x00%s", choice.Index, toolIdx, name)
@@ -304,29 +384,19 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 		}
 	}
 
-	var completionBuilder strings.Builder
-	for _, choice := range simpleResponse.Choices {
-		text := choice.Message.StringContent()
-		if text != "" {
-			if completionBuilder.Len() > 0 {
-				completionBuilder.WriteString("\n")
+	var capture completionCapture
+	for choiceIdx, choice := range simpleResponse.Choices {
+		if text := choice.Message.StringContent(); text != "" {
+			if capture.content.Len() > 0 {
+				capture.appendContent("\n")
 			}
-			completionBuilder.WriteString(text)
+			capture.appendContent(text)
 		}
-		if reasoning := choice.Message.GetReasoningContent(); reasoning != "" {
-			if completionBuilder.Len() > 0 {
-				completionBuilder.WriteString("\n")
-			}
-			completionBuilder.WriteString("<think>\n")
-			completionBuilder.WriteString(reasoning)
-			completionBuilder.WriteString("\n</think>")
+		for toolIdx, tc := range choice.Message.ParseToolCalls() {
+			capture.appendToolCallDelta(fmt.Sprintf("%d\x00%d", choiceIdx, toolIdx), strings.TrimSpace(tc.Function.Name), tc.Function.Arguments)
 		}
 	}
-	capturedComp := completionBuilder.String()
-	if len(capturedComp) > 20000 {
-		capturedComp = capturedComp[:20000] + "... [truncated]"
-	}
-	info.CapturedCompletion = capturedComp
+	info.CapturedCompletion = capture.String()
 
 	info.ApplyVendorToolUsage(responseBody)
 

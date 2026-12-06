@@ -587,6 +587,87 @@ func TestDirectConfigRequiresCurrentRoleAndStreamableTransport(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, request("/my-servers/caihui_mcp/direct-config").Code)
 }
 
+func TestAPIToolDirectConfigAuditAndRestrictions(t *testing.T) {
+	setupTestMCPDB(t)
+	prevLogDB := model.LOG_DB
+	model.LOG_DB = model.DB
+	t.Cleanup(func() { model.LOG_DB = prevLogDB })
+	require.NoError(t, model.DB.AutoMigrate(&model.Log{}))
+
+	apiTool := &MCPServer{
+		Name:         "example_api_tool",
+		DisplayName:  "Example API Tool",
+		Description:  "Generic client-direct REST API tool",
+		Status:       MCPServerStatusEnabled,
+		ProtocolType: MCPProtocolAPITool,
+		BaseURL:      "https://api.example.com/v1/query?provider=demo",
+		Headers:      `{"Authorization":"Bearer fixture-api-secret"}`,
+		Timeout:      30,
+	}
+	require.NoError(t, apiTool.validate())
+	require.NoError(t, apiTool.Insert())
+
+	view := serverView(apiTool)
+	assert.Equal(t, "https://api.example.com/v1/query", view.BaseURL)
+	assert.True(t, view.HasURLQuery)
+	assert.NotContains(t, view.Headers, "fixture-api-secret")
+
+	role := &MCPRole{Name: "api_tool_role", DisplayName: "API Tool Role"}
+	require.NoError(t, role.SetMCPServers([]string{apiTool.Name}))
+	require.NoError(t, role.Insert())
+
+	token := &model.Token{UserId: 7, Key: "fixture-user-key", Name: "alice-key"}
+	require.NoError(t, token.SetMCPRoles([]string{role.Name}))
+	require.NoError(t, token.Insert())
+
+	engine := gin.New()
+	engine.Use(func(c *gin.Context) {
+		c.Set("token", token)
+		c.Set("username", "alice")
+	})
+	engine.GET("/my-servers", GetMyMCPServers)
+	engine.GET("/my-servers/:name/direct-config", MCPPermissionCheck(), GetMCPDirectConfig)
+	engine.Any("/mcp/:name", MCPPermissionCheck(), RelayMCP)
+	engine.POST("/servers/:id/inspect", AdminInspectMCPServer)
+
+	listRec := httptest.NewRecorder()
+	engine.ServeHTTP(listRec, httptest.NewRequest(http.MethodGet, "/my-servers", nil))
+	require.Equal(t, http.StatusOK, listRec.Code)
+	assert.JSONEq(t, `{"success":true,"message":"","data":[{"name":"example_api_tool","display_name":"Example API Tool","description":"Generic client-direct REST API tool","proxy_url":"","protocol_type":"apiTool","quota_per_call":0}]}`, listRec.Body.String())
+
+	directRec := httptest.NewRecorder()
+	engine.ServeHTTP(directRec, httptest.NewRequest(http.MethodGet, "/my-servers/example_api_tool/direct-config", nil))
+	require.Equal(t, http.StatusOK, directRec.Code)
+	assert.Equal(t, "private, no-store", directRec.Header().Get("Cache-Control"))
+	assert.JSONEq(t, `{"success":true,"data":{"name":"example_api_tool","display_name":"Example API Tool","protocol_type":"apiTool","endpoint":"https://api.example.com/v1/query","query":{"provider":"demo"},"headers":{"Authorization":"Bearer fixture-api-secret"},"timeout":30}}`, directRec.Body.String())
+
+	var logs []model.Log
+	require.NoError(t, model.DB.Where("type = ? AND model_name = ?", model.LogTypeMCP, "example_api_tool").Find(&logs).Error)
+	require.Len(t, logs, 1)
+	assert.Equal(t, token.Id, logs[0].TokenId)
+	assert.Equal(t, "alice-key", logs[0].TokenName)
+	assert.Equal(t, 0, logs[0].Quota)
+	assert.Equal(t, "Direct API tool config fetched", logs[0].Content)
+	assert.NotContains(t, logs[0].Content, "fixture-api-secret")
+
+	proxyRec := httptest.NewRecorder()
+	engine.ServeHTTP(proxyRec, httptest.NewRequest(http.MethodPost, "/mcp/example_api_tool", strings.NewReader(`{}`)))
+	require.Equal(t, http.StatusBadRequest, proxyRec.Code)
+	assert.Contains(t, proxyRec.Body.String(), "does not support gateway proxy")
+
+	inspectRec := httptest.NewRecorder()
+	inspectReq := httptest.NewRequest(http.MethodPost, "/servers/1/inspect", strings.NewReader(`{"mode":"connection"}`))
+	inspectReq.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(inspectRec, inspectReq)
+	require.Equal(t, http.StatusOK, inspectRec.Code)
+	assert.Contains(t, inspectRec.Body.String(), "does not support MCP inspection")
+
+	require.NoError(t, model.DB.Model(token).Update("mcp_roles", "[]").Error)
+	revokedRec := httptest.NewRecorder()
+	engine.ServeHTTP(revokedRec, httptest.NewRequest(http.MethodGet, "/my-servers/example_api_tool/direct-config", nil))
+	assert.Equal(t, http.StatusForbidden, revokedRec.Code)
+}
+
 func TestMCPTransparentReverseProxy(t *testing.T) {
 	setupTestMCPDB(t)
 

@@ -69,7 +69,7 @@ const mcpServerSchema = z.object({
     .min(0, 'Quota per call must be 0 or greater'),
   description: z.string().optional().default(''),
   status: z.number().default(1),
-  protocol_type: z.enum(['sse', 'streamableHttp']),
+  protocol_type: z.enum(['sse', 'streamableHttp', 'apiTool']),
   timeout: z.coerce.number().int().min(1).max(MCP_MAX_TIMEOUT),
   headers_input: z.string().refine((value) => {
     try {
@@ -279,6 +279,9 @@ export function MCPServerDialog({
                     <NativeSelectOption value='sse'>SSE</NativeSelectOption>
                     <NativeSelectOption value='streamableHttp'>
                       Streamable HTTP
+                    </NativeSelectOption>
+                    <NativeSelectOption value='apiTool'>
+                      API Tool (Client Direct)
                     </NativeSelectOption>
                   </NativeSelect>
                 </FormControl>

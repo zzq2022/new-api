@@ -68,6 +68,7 @@ import { translateServerText } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 import { AuditDetailFields } from '../../audit/components/audit-detail-fields'
+import { LOG_TYPE_ENUM } from '../../constants'
 import type { UsageLog } from '../../data/schema'
 import {
   parseLogOther,
@@ -1392,7 +1393,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
                 variant='ghost'
                 size='sm'
                 className='absolute top-1.5 right-1.5 h-5 w-5 p-0'
-                onClick={() => copyToClipboard(props.log.prompt_content!)}
+                onClick={() => copyToClipboard(props.log.prompt_content ?? '')}
                 title={t('Copy to clipboard')}
                 aria-label={t('Copy to clipboard')}
               >
@@ -1402,7 +1403,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
                   <Copy className='size-3' />
                 )}
               </Button>
-              <p className='min-w-0 pr-6 text-xs leading-relaxed break-all whitespace-pre-wrap sm:wrap-break-word max-h-[300px] overflow-y-auto'>
+              <p className='max-h-[300px] min-w-0 overflow-y-auto pr-6 text-xs leading-relaxed break-words whitespace-pre-wrap'>
                 {props.log.prompt_content}
               </p>
             </div>
@@ -1418,7 +1419,9 @@ export function DetailsDialog(props: DetailsDialogProps) {
                 variant='ghost'
                 size='sm'
                 className='absolute top-1.5 right-1.5 h-5 w-5 p-0'
-                onClick={() => copyToClipboard(props.log.completion_content!)}
+                onClick={() =>
+                  copyToClipboard(props.log.completion_content ?? '')
+                }
                 title={t('Copy to clipboard')}
                 aria-label={t('Copy to clipboard')}
               >
@@ -1428,7 +1431,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
                   <Copy className='size-3' />
                 )}
               </Button>
-              <p className='min-w-0 pr-6 text-xs leading-relaxed break-all whitespace-pre-wrap sm:wrap-break-word max-h-[300px] overflow-y-auto'>
+              <p className='max-h-[300px] min-w-0 overflow-y-auto pr-6 text-xs leading-relaxed break-words whitespace-pre-wrap'>
                 {props.log.completion_content}
               </p>
             </div>
@@ -1436,30 +1439,34 @@ export function DetailsDialog(props: DetailsDialogProps) {
         )}
 
         {/* Content */}
-        {details && (
-          <div className='space-y-1.5'>
-            <Label className='text-xs font-semibold'>{t('Content')}</Label>
-            <div className='bg-muted/30 relative min-w-0 overflow-hidden rounded-md border p-2.5'>
-              <Button
-                variant='ghost'
-                size='sm'
-                className='absolute top-1.5 right-1.5 h-5 w-5 p-0'
-                onClick={() => copyToClipboard(details)}
-                title={t('Copy to clipboard')}
-                aria-label={t('Copy to clipboard')}
-              >
-                {copiedText === details ? (
-                  <Check className='size-3 text-green-600' />
-                ) : (
-                  <Copy className='size-3' />
-                )}
-              </Button>
-              <p className='min-w-0 pr-6 text-xs leading-relaxed break-all whitespace-pre-wrap sm:wrap-break-word'>
-                {details}
-              </p>
+        {details && (() => {
+          const renderedDetails =
+            props.log.type === LOG_TYPE_ENUM.MCP ? t(details) : details
+          return (
+            <div className='space-y-1.5'>
+              <Label className='text-xs font-semibold'>{t('Content')}</Label>
+              <div className='bg-muted/30 relative min-w-0 overflow-hidden rounded-md border p-2.5'>
+                <Button
+                  variant='ghost'
+                  size='sm'
+                  className='absolute top-1.5 right-1.5 h-5 w-5 p-0'
+                  onClick={() => copyToClipboard(renderedDetails)}
+                  title={t('Copy to clipboard')}
+                  aria-label={t('Copy to clipboard')}
+                >
+                  {copiedText === renderedDetails ? (
+                    <Check className='size-3 text-green-600' />
+                  ) : (
+                    <Copy className='size-3' />
+                  )}
+                </Button>
+                <p className='min-w-0 pr-6 text-xs leading-relaxed break-words whitespace-pre-wrap'>
+                  {renderedDetails}
+                </p>
+              </div>
             </div>
-          </div>
-        )}
+          )
+        })()}
       </div>
     </Dialog>
   )

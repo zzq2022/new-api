@@ -40,41 +40,22 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 	}
 
 	if info.CapturedPrompt == "" && len(textReq.Messages) > 0 {
-		var lastUserContent string
+		const maxCapturedPromptRunes = 2000
+		const ambientTimePrefix = "Time sampled while preparing turn"
 		for i := len(textReq.Messages) - 1; i >= 0; i-- {
 			if textReq.Messages[i].Role == "user" {
-				lastUserContent = strings.TrimSpace(textReq.Messages[i].StringContent())
-				if lastUserContent != "" {
-					break
+				lastUserContent := strings.TrimSpace(textReq.Messages[i].StringContent())
+				if lastUserContent == "" || strings.HasPrefix(lastUserContent, ambientTimePrefix) {
+					continue
 				}
+				runes := []rune(lastUserContent)
+				if len(runes) > maxCapturedPromptRunes {
+					lastUserContent = string(runes[:maxCapturedPromptRunes]) + "... [truncated]"
+				}
+				info.CapturedPrompt = lastUserContent
+				break
 			}
 		}
-
-		var promptBuilder strings.Builder
-		if lastUserContent != "" {
-			promptBuilder.WriteString("[最新用户提问]\n")
-			promptBuilder.WriteString(lastUserContent)
-			promptBuilder.WriteString("\n\n[完整对话历史]\n")
-		}
-
-		var historyBuilder strings.Builder
-		for _, msg := range textReq.Messages {
-			content := msg.StringContent()
-			if content != "" {
-				if historyBuilder.Len() > 0 {
-					historyBuilder.WriteString("\n---\n")
-				}
-				historyBuilder.WriteString(msg.Role)
-				historyBuilder.WriteString(": ")
-				historyBuilder.WriteString(content)
-			}
-		}
-		historyStr := historyBuilder.String()
-		if len(historyStr) > 20000 {
-			historyStr = historyStr[:20000] + "... [truncated]"
-		}
-		promptBuilder.WriteString(historyStr)
-		info.CapturedPrompt = promptBuilder.String()
 	}
 
 	err = helper.ModelMappedHelper(c, info, request)

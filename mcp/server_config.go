@@ -87,7 +87,9 @@ func (server *MCPServer) validate() error {
 	if server.ProtocolType == "" {
 		server.ProtocolType = MCPProtocolSSE
 	}
-	if server.ProtocolType != MCPProtocolSSE && server.ProtocolType != MCPProtocolStreamableHTTP {
+	if server.ProtocolType != MCPProtocolSSE &&
+		server.ProtocolType != MCPProtocolStreamableHTTP &&
+		server.ProtocolType != MCPProtocolAPITool {
 		return errors.New("Invalid MCP protocol type")
 	}
 	if server.Timeout == 0 {

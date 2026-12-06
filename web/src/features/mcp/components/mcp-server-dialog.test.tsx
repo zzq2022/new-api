@@ -21,12 +21,12 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
-import { updateMCPServer } from '../api'
+import { createMCPServer, updateMCPServer } from '../api'
 import type { MCPServer } from '../types'
 import { MCPServerDialog } from './mcp-server-dialog'
 
 vi.mock('../api', () => ({
-  createMCPServer: vi.fn(),
+  createMCPServer: vi.fn().mockResolvedValue({}),
   updateMCPServer: vi.fn().mockResolvedValue({}),
 }))
 
@@ -97,4 +97,39 @@ describe('MCP server editing', () => {
       )
     }
   )
+
+  it('creates an apiTool entry for client-direct REST APIs', async () => {
+    vi.mocked(createMCPServer).mockClear()
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <MCPServerDialog open onOpenChange={vi.fn()} />
+      </QueryClientProvider>
+    )
+
+    await user.type(screen.getByLabelText('Identifier Name'), 'example_api_tool')
+    await user.type(screen.getByLabelText('Display Name'), 'Example API Tool')
+    await user.type(
+      screen.getByLabelText('Upstream Base URL'),
+      'https://api.example.com/v1/query?provider=demo'
+    )
+    await user.selectOptions(screen.getByLabelText('MCP protocol'), 'apiTool')
+    await user.type(
+      screen.getByLabelText('Upstream headers'),
+      'Authorization: Bearer test-api-key'
+    )
+    await user.click(screen.getByRole('button', { name: /^Save$/ }))
+
+    await waitFor(() => expect(createMCPServer).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(createMCPServer).mock.calls[0][0]).toMatchObject({
+      name: 'example_api_tool',
+      display_name: 'Example API Tool',
+      base_url: 'https://api.example.com/v1/query?provider=demo',
+      protocol_type: 'apiTool',
+    })
+  })
 })

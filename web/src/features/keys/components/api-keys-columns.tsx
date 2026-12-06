@@ -175,15 +175,6 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
             />
           )
         },
-        size: 220,
-        meta: { mobileHidden: true },
-      },
-      {
-        id: 'model_limits',
-        accessorKey: 'model_limits',
-        header: t('Models'),
-        cell: ({ row }) => <ModelLimitsCell apiKey={row.original} />,
-        enableSorting: false,
         size: 160,
         meta: { mobileHidden: true },
       },
@@ -193,7 +184,16 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
         header: t('MCP Roles'),
         cell: ({ row }) => <McpRolesCell apiKey={row.original} />,
         enableSorting: false,
-        size: 160,
+        size: 120,
+        meta: { mobileHidden: true },
+      },
+      {
+        id: 'model_limits',
+        accessorKey: 'model_limits',
+        header: t('Models'),
+        cell: ({ row }) => <ModelLimitsCell apiKey={row.original} />,
+        enableSorting: false,
+        size: 150,
         meta: { mobileHidden: true },
       },
       {

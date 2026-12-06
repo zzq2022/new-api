@@ -31,6 +31,7 @@ const (
 	MCPServerStatusDisabled   = 2
 	MCPProtocolSSE            = "sse"
 	MCPProtocolStreamableHTTP = "streamableHttp"
+	MCPProtocolAPITool        = "apiTool"
 	DefaultMCPTimeout         = 60
 	MaxMCPTimeout             = 86400
 )

@@ -25,7 +25,7 @@ export interface MCPServer {
   base_url: string
   has_url_query: boolean
   headers: string // Saved header names with null values; credentials are never returned.
-  protocol_type: 'sse' | 'streamableHttp'
+  protocol_type: 'sse' | 'streamableHttp' | 'apiTool'
   timeout: number
   quota_per_call: number
   status: number // 1: enabled, 2: disabled
@@ -49,7 +49,7 @@ export interface MCPAvailableItem {
   display_name: string
   description: string
   proxy_url: string
-  protocol_type: 'sse' | 'streamableHttp'
+  protocol_type: 'sse' | 'streamableHttp' | 'apiTool'
   quota_per_call: number
 }
 

@@ -53,7 +53,7 @@ import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-import { LOG_TYPE_ALL_VALUE } from '../../constants'
+import { LOG_TYPE_ALL_VALUE, LOG_TYPE_ENUM } from '../../constants'
 import type { UsageLog } from '../../data/schema'
 import {
   formatModelName,
@@ -145,6 +145,10 @@ function buildTypeDetailSegments(
 
   if (log.type === 6) {
     return [{ text: t('Async task refund') }]
+  }
+
+  if (log.type === LOG_TYPE_ENUM.MCP) {
+    return log.content ? [{ text: t(log.content) }] : []
   }
 
   if (log.type !== 2) return []
@@ -620,7 +624,9 @@ export function useCommonLogsColumns(
       cell: function TokenNameCell({ row }) {
         const { sensitiveVisible } = useUsageLogsContext()
         const log = row.original
-        if (!isDisplayableLogType(log.type)) return null
+        if (!isDisplayableLogType(log.type) && log.type !== LOG_TYPE_ENUM.MCP) {
+          return null
+        }
 
         const tokenName = logTokenName(log, t)
         if (!tokenName) return null
@@ -682,7 +688,12 @@ export function useCommonLogsColumns(
         header: t('Model'),
         cell: function ModelCell({ row }) {
           const log = row.original
-          if (!isDisplayableLogType(log.type)) return null
+          if (
+            !isDisplayableLogType(log.type) &&
+            log.type !== LOG_TYPE_ENUM.MCP
+          ) {
+            return null
+          }
 
           const modelInfo = formatModelName(log)
 
@@ -776,9 +787,14 @@ export function useCommonLogsColumns(
         header: t('Cost'),
         cell: ({ row }) => {
           const log = row.original
-          if (!isDisplayableLogType(log.type)) return null
-
           const quota = row.getValue('quota') as number
+          if (
+            !isDisplayableLogType(log.type) &&
+            !(log.type === LOG_TYPE_ENUM.MCP && quota > 0)
+          ) {
+            return null
+          }
+
           const other = parseLogOther(log.other)
           return (
             <LogCostDisplay
@@ -839,6 +855,12 @@ export function useCommonLogsColumns(
             i18n.language,
             usageSchema
           )
+          const textPreview =
+            log.type === LOG_TYPE_ENUM.CONSUME && !isViolationFeeLog(other)
+              ? (log.prompt_content || log.completion_content || '')
+                  .replaceAll(/\s+/g, ' ')
+                  .trim()
+              : ''
           const primary = segments[0]
           const hasMore = segments.length > 1
           let primaryTextClass = 'text-foreground'
@@ -850,7 +872,13 @@ export function useCommonLogsColumns(
           let detailPreview = (
             <span className='text-muted-foreground/40'>—</span>
           )
-          if (primary) {
+          if (textPreview && !primary?.danger) {
+            detailPreview = (
+              <span className='text-foreground truncate leading-snug group-hover:underline'>
+                {textPreview}
+              </span>
+            )
+          } else if (primary) {
             detailPreview = (
               <span
                 className={cn(

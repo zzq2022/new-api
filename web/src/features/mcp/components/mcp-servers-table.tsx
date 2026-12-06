@@ -117,7 +117,10 @@ export function MCPServersTable() {
           </TableHeader>
           <TableBody>
             {servers.map((server) => {
-              const proxyPath = appPath(`/mcp/${server.name}`)
+              const isApiTool = server.protocol_type === 'apiTool'
+              const endpointPath = isApiTool
+                ? appPath(`/api/mcp/my-servers/${server.name}/direct-config`)
+                : appPath(`/mcp/${server.name}`)
               return (
                 <TableRow key={server.id}>
                   <TableCell className='text-muted-foreground font-mono text-xs'>
@@ -131,10 +134,15 @@ export function MCPServersTable() {
                       <CopyButton value={server.name} />
                     </div>
                   </TableCell>
-                  <TableCell>
-                    <div className='font-medium'>{server.display_name}</div>
+                  <TableCell className='max-w-[240px]'>
+                    <div className='truncate font-medium' title={server.display_name}>
+                      {server.display_name}
+                    </div>
                     {server.description && (
-                      <div className='text-muted-foreground line-clamp-1 text-xs'>
+                      <div
+                        className='text-muted-foreground truncate text-xs'
+                        title={server.description}
+                      >
                         {server.description}
                       </div>
                     )}
@@ -152,8 +160,13 @@ export function MCPServersTable() {
                   </TableCell>
                   <TableCell>
                     <div className='text-muted-foreground flex items-center gap-1.5 font-mono text-xs'>
-                      <span>{proxyPath}</span>
-                      <CopyButton value={proxyPath} />
+                      <span
+                        className='max-w-[220px] truncate'
+                        title={endpointPath}
+                      >
+                        {endpointPath}
+                      </span>
+                      <CopyButton value={endpointPath} />
                     </div>
                   </TableCell>
                   <TableCell>{server.protocol_type}</TableCell>
@@ -202,20 +215,24 @@ export function MCPServersTable() {
                         }
                       />
                       <DropdownMenuContent align='end'>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            setInspection({ server, mode: 'connection' })
-                          }
-                        >
-                          {t('Test connection')}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            setInspection({ server, mode: 'tools' })
-                          }
-                        >
-                          {t('View tools')}
-                        </DropdownMenuItem>
+                        {!isApiTool && (
+                          <>
+                            <DropdownMenuItem
+                              onClick={() =>
+                                setInspection({ server, mode: 'connection' })
+                              }
+                            >
+                              {t('Test connection')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() =>
+                                setInspection({ server, mode: 'tools' })
+                              }
+                            >
+                              {t('View tools')}
+                            </DropdownMenuItem>
+                          </>
+                        )}
                         <DropdownMenuItem
                           onClick={() => {
                             setEditingServer(server)

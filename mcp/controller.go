@@ -21,6 +21,13 @@ func RelayMCP(c *gin.Context) {
 		return
 	}
 	server := serverVal.(*MCPServer)
+	if server.ProtocolType == MCPProtocolAPITool {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"success": false,
+			"message": "Client-direct API tool does not support gateway proxy",
+		})
+		return
+	}
 
 	var token *model.Token
 	if tokenVal, ok := c.Get("mcp_token"); ok {
@@ -77,11 +84,15 @@ func GetMyMCPServers(c *gin.Context) {
 
 	items := make([]MCPAvailableItem, 0, len(authorizedServers))
 	for _, s := range authorizedServers {
+		proxyURL := common.ModelGatewayPrefix + "/mcp/" + s.Name
+		if s.ProtocolType == MCPProtocolAPITool {
+			proxyURL = ""
+		}
 		items = append(items, MCPAvailableItem{
 			Name:         s.Name,
 			DisplayName:  s.DisplayName,
 			Description:  s.Description,
-			ProxyURL:     common.ModelGatewayPrefix + "/mcp/" + s.Name,
+			ProxyURL:     proxyURL,
 			ProtocolType: s.ProtocolType,
 			QuotaPerCall: s.QuotaPerCall,
 		})
@@ -117,7 +128,7 @@ func GetMCPDirectConfig(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	value, _ := c.Get("mcp_server")
 	server, ok := value.(*MCPServer)
-	if !ok || server == nil || server.ProtocolType != MCPProtocolStreamableHTTP {
+	if !ok || server == nil || (server.ProtocolType != MCPProtocolStreamableHTTP && server.ProtocolType != MCPProtocolAPITool) {
 		c.Status(http.StatusNotFound)
 		return
 	}
@@ -163,6 +174,19 @@ func GetMCPDirectConfig(c *gin.Context) {
 	}
 	if server.Name == "juyuan_api" || server.Name == "juyuan" {
 		data.Token = query["token"]
+	}
+	if server.ProtocolType == MCPProtocolAPITool {
+		if tokenVal, exists := c.Get("mcp_token"); exists {
+			if token, valid := tokenVal.(*model.Token); valid && token != nil {
+				model.RecordMCPLog(c, token.UserId, model.RecordMCPLogParams{
+					TokenId:   token.Id,
+					TokenName: token.Name,
+					MCPName:   server.Name,
+					Quota:     0,
+					Content:   "Direct API tool config fetched",
+				})
+			}
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": data})
 }

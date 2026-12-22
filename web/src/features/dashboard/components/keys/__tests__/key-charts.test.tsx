@@ -298,4 +298,64 @@ describe('KeyCharts', () => {
       ])
     }
   })
+
+  it('paginates summary rows at 10 per page while keeping full totals and full CSV export', async () => {
+    useAuthStore
+      .getState()
+      .auth.setUser({ id: 1, username: 'alice', role: ROLE.USER })
+    const rows = Array.from({ length: 12 }, (_, index) => {
+      const rank = index + 1
+      return {
+        token_id: 100 + rank,
+        apikey_name: `Key-${String(rank).padStart(2, '0')}`,
+        token_name: `k-${rank}`,
+        created_at: 1700000000,
+        count: 100 - rank,
+        token_used: 1000,
+        quota: 50000,
+      }
+    })
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: { success: true, data: rows },
+    })
+
+    const downloads = captureDownloads()
+    render(
+      <QueryClientProvider client={client}>
+        <KeyCharts
+          filters={{
+            time_granularity: 'day',
+            selected_range: 7,
+          }}
+          options={{
+            topKeyLimit: 10,
+            metric: 'requests',
+          }}
+          onOptionsChange={vi.fn()}
+        />
+      </QueryClientProvider>
+    )
+
+    const table = await screen.findByRole('table')
+    // Page 1 shows first 10 rows (Key-01 .. Key-10), not Key-11 / Key-12
+    expect(within(table).getByText('Key-01')).toBeVisible()
+    expect(within(table).getByText('Key-10')).toBeVisible()
+    expect(within(table).queryByText('Key-11')).toBeNull()
+    expect(within(table).queryByText('Key-12')).toBeNull()
+    // Footer total reflects all 12 rows (12 * 1000 = 12,000 tokens)
+    expect(within(table).getByText('12,000')).toBeVisible()
+
+    // Navigate to page 2
+    await userEvent.click(screen.getByRole('button', { name: 'Go to next page' }))
+    expect(within(table).getByText('Key-11')).toBeVisible()
+    expect(within(table).getByText('Key-12')).toBeVisible()
+    expect(within(table).queryByText('Key-01')).toBeNull()
+
+    // CSV export still contains all 12 rows
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }))
+    expect(downloads).toHaveLength(1)
+    const csv = await readBlobText(downloads[0].blob)
+    expect(csv).toContain('"Key-01"')
+    expect(csv).toContain('"Key-12"')
+  })
 })

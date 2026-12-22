@@ -20,7 +20,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { flexRender, type Table as TanstackTable } from '@tanstack/react-table'
 import { Database } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -41,7 +41,11 @@ import {
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
-import { createServerError } from '@/lib/server-error-message'
+import { getUserGroups } from '@/lib/api'
+import {
+  createServerError,
+  requireServerSuccess,
+} from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 import { getApiKeys, searchApiKeys } from '../api'
@@ -50,6 +54,7 @@ import {
   API_KEY_STATUS_OPTIONS,
   API_KEY_STATUSES,
   ERROR_MESSAGES,
+  TOKEN_GROUP_FILTER_FOLLOW_USER,
 } from '../constants'
 import type { ApiKey } from '../types'
 import { ApiKeyQuotaCell } from './api-key-quota-cell'
@@ -251,6 +256,7 @@ export function ApiKeysTable() {
     globalFilter: { enabled: true, key: 'filter' },
     columnFilters: [
       { columnId: 'status', searchKey: 'status', type: 'array' },
+      { columnId: 'group', searchKey: 'group', type: 'array' },
       { columnId: '_tokenSearch', searchKey: 'token', type: 'string' },
     ],
   })
@@ -264,7 +270,39 @@ export function ApiKeysTable() {
     columnId: '_tokenSearch',
     onColumnFiltersChange,
   })
-  const shouldSearch = Boolean(globalFilter?.trim() || tokenFilter.trim())
+  const selectedGroup =
+    (
+      columnFilters.find((filter) => filter.id === 'group')?.value as
+        | string[]
+        | undefined
+    )?.[0] ?? ''
+  const shouldSearch = Boolean(
+    globalFilter?.trim() || tokenFilter.trim() || selectedGroup
+  )
+
+  const { data: userGroups } = useQuery({
+    queryKey: ['user-groups'],
+    queryFn: async () => requireServerSuccess(await getUserGroups()),
+    staleTime: 0,
+    select: (res) => (res.success && res.data ? Object.keys(res.data) : []),
+  })
+
+  const groupFilterOptions = useMemo(() => {
+    const names = new Set<string>(userGroups ?? [])
+    if (selectedGroup && selectedGroup !== TOKEN_GROUP_FILTER_FOLLOW_USER) {
+      names.add(selectedGroup)
+    }
+    return [
+      {
+        label: t('Follow user group'),
+        value: TOKEN_GROUP_FILTER_FOLLOW_USER,
+      },
+      ...[...names].map((groupName) => ({
+        label: groupName === 'auto' ? t('Cross-group') : groupName,
+        value: groupName,
+      })),
+    ]
+  }, [userGroups, selectedGroup, t])
 
   // Fetch data with React Query
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
@@ -275,6 +313,7 @@ export function ApiKeysTable() {
       pagination.pageSize,
       globalFilter,
       tokenFilter,
+      selectedGroup,
       refreshTrigger,
     ],
     queryFn: async () => {
@@ -282,6 +321,7 @@ export function ApiKeysTable() {
         ? await searchApiKeys({
             keyword: globalFilter,
             token: tokenFilter,
+            group: selectedGroup,
             p: pagination.pageIndex + 1,
             size: pagination.pageSize,
           })
@@ -374,6 +414,12 @@ export function ApiKeysTable() {
             columnId: 'status',
             title: t('Status'),
             options: API_KEY_STATUS_OPTIONS,
+            singleSelect: true,
+          },
+          {
+            columnId: 'group',
+            title: t('Group'),
+            options: groupFilterOptions,
             singleSelect: true,
           },
         ],

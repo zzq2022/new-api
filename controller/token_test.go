@@ -494,6 +494,107 @@ func TestSearchTokensMasksKeyInResponse(t *testing.T) {
 	}
 }
 
+func TestSearchTokensFiltersByGroup(t *testing.T) {
+	db := setupTokenControllerTestDB(t)
+	seedTokens := []model.Token{
+		{
+			UserId:         1,
+			Name:           "vip-alpha",
+			Key:            "vip1111aaaa1111",
+			Status:         common.TokenStatusEnabled,
+			ExpiredTime:    -1,
+			UnlimitedQuota: true,
+			Group:          "vip",
+		},
+		{
+			UserId:         1,
+			Name:           "vip-beta",
+			Key:            "vip2222bbbb2222",
+			Status:         common.TokenStatusEnabled,
+			ExpiredTime:    -1,
+			UnlimitedQuota: true,
+			Group:          "vip",
+		},
+		{
+			UserId:         1,
+			Name:           "auto-key",
+			Key:            "auto3333cccc3333",
+			Status:         common.TokenStatusEnabled,
+			ExpiredTime:    -1,
+			UnlimitedQuota: true,
+			Group:          "auto",
+		},
+		{
+			UserId:         1,
+			Name:           "inherit-key",
+			Key:            "inh4444dddd4444",
+			Status:         common.TokenStatusEnabled,
+			ExpiredTime:    -1,
+			UnlimitedQuota: true,
+			Group:          "",
+		},
+	}
+	for i := range seedTokens {
+		require.NoError(t, db.Create(&seedTokens[i]).Error)
+	}
+
+	type searchPage struct {
+		Items []tokenResponseItem `json:"items"`
+		Total int                 `json:"total"`
+	}
+
+	cases := []struct {
+		name          string
+		query         string
+		expectedTotal int
+		expectedNames []string
+	}{
+		{
+			name:          "named group vip",
+			query:         "/api/token/search?group=vip&p=1&size=10",
+			expectedTotal: 2,
+			expectedNames: []string{"vip-beta", "vip-alpha"},
+		},
+		{
+			name:          "named group combined with keyword",
+			query:         "/api/token/search?group=vip&keyword=alpha&p=1&size=10",
+			expectedTotal: 1,
+			expectedNames: []string{"vip-alpha"},
+		},
+		{
+			name:          "auto group",
+			query:         "/api/token/search?group=auto&p=1&size=10",
+			expectedTotal: 1,
+			expectedNames: []string{"auto-key"},
+		},
+		{
+			name:          "follow user group sentinel",
+			query:         "/api/token/search?group=" + model.TokenGroupFilterFollowUser + "&p=1&size=10",
+			expectedTotal: 1,
+			expectedNames: []string{"inherit-key"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, recorder := newAuthenticatedContext(t, http.MethodGet, tc.query, nil, 1)
+			SearchTokens(ctx)
+
+			response := decodeAPIResponse(t, recorder)
+			require.True(t, response.Success, "unexpected error: %s", response.Message)
+
+			var page searchPage
+			require.NoError(t, common.Unmarshal(response.Data, &page))
+			assert.Equal(t, tc.expectedTotal, page.Total)
+			names := make([]string, 0, len(page.Items))
+			for _, item := range page.Items {
+				names = append(names, item.Name)
+			}
+			assert.Equal(t, tc.expectedNames, names)
+		})
+	}
+}
+
 func TestGetTokenMasksKeyInResponse(t *testing.T) {
 	db := setupTokenControllerTestDB(t)
 	token := seedToken(t, db, 1, "detail-token", "qrst1234uvwx5678")

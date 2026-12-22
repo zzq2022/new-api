@@ -175,6 +175,7 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
             />
           )
         },
+        filterFn: () => true,
         size: 160,
         meta: { mobileHidden: true },
       },

@@ -17,6 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
+import {
+  type ColumnDef,
+  getCoreRowModel,
+  getPaginationRowModel,
+  type PaginationState,
+  useReactTable,
+} from '@tanstack/react-table'
 import { VChart } from '@visactor/react-vchart'
 import {
   Activity,
@@ -27,9 +34,10 @@ import {
   Loader2,
   WalletCards,
 } from 'lucide-react'
-import { type ReactNode, useCallback, useMemo } from 'react'
+import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { DataTablePagination } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -78,6 +86,7 @@ const KEY_TREND_TITLE_KEYS: Record<KeyAnalyticsMetric, string> = {
 }
 
 const TOP_KEY_LIMIT_OPTIONS = [5, 10, 20, 50]
+const DEFAULT_SUMMARY_PAGE_SIZE = 10
 
 interface KeyChartsProps {
   filters: DashboardFilters
@@ -169,6 +178,34 @@ export function KeyCharts(props: KeyChartsProps) {
     [keyData, isLoading, hasError, timeGranularity, t, topKeyLimit, metric]
   )
 
+  const [summaryPagination, setSummaryPagination] = useState<PaginationState>({
+    pageIndex: 0,
+    pageSize: DEFAULT_SUMMARY_PAGE_SIZE,
+  })
+  const totalSummaryPages = Math.max(
+    1,
+    Math.ceil(chartData.summaryRows.length / summaryPagination.pageSize)
+  )
+  const effectivePagination = useMemo<PaginationState>(
+    () => ({
+      pageIndex: Math.min(summaryPagination.pageIndex, totalSummaryPages - 1),
+      pageSize: summaryPagination.pageSize,
+    }),
+    [summaryPagination.pageIndex, summaryPagination.pageSize, totalSummaryPages]
+  )
+  type SummaryRow = (typeof chartData.summaryRows)[number]
+  const summaryColumns = useMemo<ColumnDef<SummaryRow>[]>(() => [], [])
+  const summaryTable = useReactTable({
+    data: chartData.summaryRows,
+    columns: summaryColumns,
+    state: { pagination: effectivePagination },
+    onPaginationChange: setSummaryPagination,
+    getCoreRowModel: getCoreRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    autoResetPageIndex: false,
+  })
+  const paginatedSummaryRows = summaryTable.getRowModel().rows
+
   const handleExportCsv = useCallback(() => {
     if (chartData.summaryRows.length === 0) return
     const lines = [
@@ -220,51 +257,59 @@ export function KeyCharts(props: KeyChartsProps) {
     )
   }
 
-  let summaryContent = (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t('Date')}</TableHead>
-          <TableHead>{t('API Key Name')}</TableHead>
-          <TableHead className='text-right'>{t('Requests')}</TableHead>
-          <TableHead className='text-right'>{t('Tokens')}</TableHead>
-          <TableHead className='text-right'>{t('Quota')}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {chartData.summaryRows.map((row) => (
-          <TableRow key={`${row.date}-${row.keyName}`}>
-            <TableCell className='font-mono whitespace-nowrap'>
-              {row.date}
-            </TableCell>
-            <TableCell className='font-medium'>{row.keyName}</TableCell>
+  let summaryContent: ReactNode = (
+    <>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t('Date')}</TableHead>
+            <TableHead>{t('API Key Name')}</TableHead>
+            <TableHead className='text-right'>{t('Requests')}</TableHead>
+            <TableHead className='text-right'>{t('Tokens')}</TableHead>
+            <TableHead className='text-right'>{t('Quota')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {paginatedSummaryRows.map((tableRow) => {
+            const row = tableRow.original
+            return (
+              <TableRow key={`${row.date}-${row.keyName}`}>
+                <TableCell className='font-mono whitespace-nowrap'>
+                  {row.date}
+                </TableCell>
+                <TableCell className='font-medium'>{row.keyName}</TableCell>
+                <TableCell className='text-right font-mono'>
+                  {formatNumber(row.count, locale)}
+                </TableCell>
+                <TableCell className='text-right font-mono'>
+                  {formatNumber(row.tokenUsed, locale)}
+                </TableCell>
+                <TableCell className='text-right font-mono'>
+                  {formatQuota(row.quota)}
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+        <TableFooter>
+          <TableRow>
+            <TableCell colSpan={2}>{t('Total:')}</TableCell>
             <TableCell className='text-right font-mono'>
-              {formatNumber(row.count, locale)}
+              {formatNumber(chartData.totals.count, locale)}
             </TableCell>
             <TableCell className='text-right font-mono'>
-              {formatNumber(row.tokenUsed, locale)}
+              {formatNumber(chartData.totals.tokenUsed, locale)}
             </TableCell>
             <TableCell className='text-right font-mono'>
-              {formatQuota(row.quota)}
+              {formatQuota(chartData.totals.quota)}
             </TableCell>
           </TableRow>
-        ))}
-      </TableBody>
-      <TableFooter>
-        <TableRow>
-          <TableCell colSpan={2}>{t('Total:')}</TableCell>
-          <TableCell className='text-right font-mono'>
-            {formatNumber(chartData.totals.count, locale)}
-          </TableCell>
-          <TableCell className='text-right font-mono'>
-            {formatNumber(chartData.totals.tokenUsed, locale)}
-          </TableCell>
-          <TableCell className='text-right font-mono'>
-            {formatQuota(chartData.totals.quota)}
-          </TableCell>
-        </TableRow>
-      </TableFooter>
-    </Table>
+        </TableFooter>
+      </Table>
+      <div className='border-t px-3 py-2 sm:px-5 sm:py-3'>
+        <DataTablePagination table={summaryTable} />
+      </div>
+    </>
   )
 
   if (isLoading) {

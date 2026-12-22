@@ -466,8 +466,10 @@ it('keeps full mobile information without group or quota section headings', asyn
     expect(screen.getByText(zh.translation['Last Used'])).toBeInTheDocument()
     expect(screen.getByText(zh.translation['Expires'])).toBeInTheDocument()
     expect(
-      screen.queryByText(zh.translation['Group'], { exact: true })
-    ).not.toBeInTheDocument()
+      screen
+        .queryAllByText(zh.translation['Group'], { exact: true })
+        .filter((element) => element.closest('button') === null)
+    ).toHaveLength(0)
     expect(screen.getByText('default')).toBeInTheDocument()
     expect(screen.getByText('1x')).toBeInTheDocument()
     expect(screen.getByText(zh.translation['Models'])).toBeInTheDocument()
@@ -524,4 +526,77 @@ it('keeps mobile quota readable and opens complete model and IP restrictions by 
   details = await screen.findByRole('dialog')
   expect(within(details).getByText('192.0.2.1')).toBeVisible()
   expect(within(details).getByText('2001:db8::1')).toBeVisible()
+})
+
+it('filters API keys by group via server search', async () => {
+  const user = userEvent.setup()
+  const get = vi.spyOn(api, 'get').mockImplementation((url: string) => {
+    if (url === '/api/user/self/groups') {
+      return Promise.resolve({
+        data: {
+          success: true,
+          data: {
+            default: { desc: 'Default', ratio: 1 },
+            vip: { desc: 'VIP', ratio: 1 },
+          },
+        },
+      })
+    }
+    if (url.startsWith('/api/token/search')) {
+      return Promise.resolve({
+        data: {
+          success: true,
+          data: {
+            items: [{ ...key, id: 8, name: 'vip-key', group: 'vip' }],
+            total: 1,
+            page: 1,
+            page_size: 20,
+          },
+        },
+      })
+    }
+    return Promise.resolve({
+      data: {
+        success: true,
+        data: { items: [key], total: 1, page: 1, page_size: 20 },
+      },
+    })
+  })
+
+  const rootRoute = createRootRoute()
+  const keysRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/_authenticated/keys/',
+    validateSearch: (search: Record<string, unknown>) => search,
+    component: () => (
+      <ApiKeysProvider>
+        <ApiKeysTable />
+      </ApiKeysProvider>
+    ),
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([keysRoute]),
+    history: createMemoryHistory({ initialEntries: ['/_authenticated/keys/'] }),
+  })
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  clients.push(client)
+
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </I18nextProvider>
+  )
+
+  await screen.findByText('production')
+  await user.click(screen.getByRole('button', { name: 'Group' }))
+  await user.click(await screen.findByRole('option', { name: 'vip' }))
+
+  await waitFor(() => {
+    expect(get).toHaveBeenCalledWith('/api/token/search?group=vip&p=1&size=20')
+  })
+  expect(await screen.findByText('vip-key')).toBeVisible()
 })

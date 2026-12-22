@@ -90,6 +90,7 @@ func TestSearchUserTokensSupportsSubstringAndExplicitWildcards(t *testing.T) {
 			Key:            "abc1111xyz",
 			ApikeyName:     "张志庆01",
 			Name:           "dev_key",
+			Group:          "vip",
 			Status:         common.TokenStatusEnabled,
 			ExpiredTime:    -1,
 			UnlimitedQuota: true,
@@ -99,6 +100,7 @@ func TestSearchUserTokensSupportsSubstringAndExplicitWildcards(t *testing.T) {
 			Key:            "def2222uvw",
 			ApikeyName:     "张志庆02",
 			Name:           "prod-Key",
+			Group:          "",
 			Status:         common.TokenStatusEnabled,
 			ExpiredTime:    -1,
 			UnlimitedQuota: true,
@@ -108,6 +110,7 @@ func TestSearchUserTokensSupportsSubstringAndExplicitWildcards(t *testing.T) {
 			Key:            "ghi3333rst",
 			ApikeyName:     "张他人",
 			Name:           "other-user-key",
+			Group:          "vip",
 			Status:         common.TokenStatusEnabled,
 			ExpiredTime:    -1,
 			UnlimitedQuota: true,
@@ -118,40 +121,51 @@ func TestSearchUserTokensSupportsSubstringAndExplicitWildcards(t *testing.T) {
 	}
 
 	// Single CJK character and single ASCII character match substring without requiring %
-	rows, total, err := SearchUserTokens(1, "张", "", 0, 20)
+	rows, total, err := SearchUserTokens(1, "张", "", "", 0, 20)
 	require.NoError(t, err)
 	assert.EqualValues(t, 2, total)
 	require.Len(t, rows, 2)
 
-	rows, total, err = SearchUserTokens(1, "1", "", 0, 20)
+	rows, total, err = SearchUserTokens(1, "1", "", "", 0, 20)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, total)
 	assert.Equal(t, "张志庆01", rows[0].ApikeyName)
 
 	// Case-insensitive match on name & escaped underscore literal match
-	rows, total, err = SearchUserTokens(1, "_key", "", 0, 20)
+	rows, total, err = SearchUserTokens(1, "_key", "", "", 0, 20)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, total)
 	assert.Equal(t, "dev_key", rows[0].Name)
 
-	rows, total, err = SearchUserTokens(1, "prod-key", "", 0, 20)
+	rows, total, err = SearchUserTokens(1, "prod-key", "", "", 0, 20)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, total)
 	assert.Equal(t, "张志庆02", rows[0].ApikeyName)
 
 	// Partial token search strips optional sk- prefix
-	rows, total, err = SearchUserTokens(1, "", "sk-2222", 0, 20)
+	rows, total, err = SearchUserTokens(1, "", "sk-2222", "", 0, 20)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, total)
+	assert.Equal(t, "张志庆02", rows[0].ApikeyName)
+
+	// Group filter: named group and follow-user (empty) group
+	rows, total, err = SearchUserTokens(1, "", "", "vip", 0, 20)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, total)
+	assert.Equal(t, "张志庆01", rows[0].ApikeyName)
+
+	rows, total, err = SearchUserTokens(1, "", "", TokenGroupFilterFollowUser, 0, 20)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, total)
 	assert.Equal(t, "张志庆02", rows[0].ApikeyName)
 
 	// Explicit % patterns still honor validateLikePattern rules
-	rows, total, err = SearchUserTokens(1, "张%", "", 0, 20)
+	rows, total, err = SearchUserTokens(1, "张%", "", "", 0, 20)
 	require.NoError(t, err)
 	assert.EqualValues(t, 2, total)
 	require.Len(t, rows, 2)
 
-	_, _, err = SearchUserTokens(1, "%%", "", 0, 20)
+	_, _, err = SearchUserTokens(1, "%%", "", "", 0, 20)
 	require.Error(t, err)
 
 	// When token count exceeds MaxUserTokens, implicit search falls back to exact match and explicit % is rejected
@@ -161,16 +175,16 @@ func TestSearchUserTokensSupportsSubstringAndExplicitWildcards(t *testing.T) {
 		operation_setting.GetTokenSetting().MaxUserTokens = origMax
 	})
 
-	rows, total, err = SearchUserTokens(1, "张", "", 0, 20)
+	rows, total, err = SearchUserTokens(1, "张", "", "", 0, 20)
 	require.NoError(t, err)
 	assert.EqualValues(t, 0, total)
 	assert.Empty(t, rows)
 
-	rows, total, err = SearchUserTokens(1, "张志庆01", "", 0, 20)
+	rows, total, err = SearchUserTokens(1, "张志庆01", "", "", 0, 20)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, total)
 	assert.Len(t, rows, 1)
 
-	_, _, err = SearchUserTokens(1, "%张%", "", 0, 20)
+	_, _, err = SearchUserTokens(1, "%张%", "", "", 0, 20)
 	require.Error(t, err)
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/bytedance/gopkg/util/gopool"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Token struct {
@@ -208,9 +209,12 @@ func validateLikePattern(input string) error {
 	return nil
 }
 
-const searchHardLimit = 100
+const (
+	searchHardLimit            = 100
+	TokenGroupFilterFollowUser = "__follow_user__"
+)
 
-func SearchUserTokens(userId int, keyword string, token string, offset int, limit int) (tokens []*Token, total int64, err error) {
+func SearchUserTokens(userId int, keyword string, token string, group string, offset int, limit int) (tokens []*Token, total int64, err error) {
 	// model 层强制截断
 	if limit <= 0 || limit > searchHardLimit {
 		limit = searchHardLimit
@@ -222,6 +226,7 @@ func SearchUserTokens(userId int, keyword string, token string, offset int, limi
 	if token != "" {
 		token = strings.TrimPrefix(token, "sk-")
 	}
+	group = strings.TrimSpace(group)
 
 	// 超量用户（令牌数超过上限）只允许精确搜索，禁止模糊搜索
 	maxTokens := operation_setting.GetMaxUserTokens()
@@ -256,6 +261,11 @@ func SearchUserTokens(userId int, keyword string, token string, offset int, limi
 			return nil, 0, err
 		}
 		baseQuery = baseQuery.Where(commonKeyCol+" LIKE ? ESCAPE '!'", tokenPattern)
+	}
+	if group == TokenGroupFilterFollowUser {
+		baseQuery = baseQuery.Where(clause.Eq{Column: clause.Column{Name: "group"}, Value: ""})
+	} else if group != "" {
+		baseQuery = baseQuery.Where(clause.Eq{Column: clause.Column{Name: "group"}, Value: group})
 	}
 
 	// 先查匹配总数（用于分页，受 maxTokens 上限保护，避免全表 COUNT）

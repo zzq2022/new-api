@@ -56,6 +56,7 @@ export type DashboardSectionId = (typeof DASHBOARD_SECTIONS)[number]['id']
 
 const ADMIN_ONLY_SECTIONS = new Set<string>(['users'])
 export const DASHBOARD_HIDDEN_SECTIONS = new Set<DashboardSectionId>([
+  'overview',
   'flow',
   'users',
 ])
@@ -66,7 +67,7 @@ const dashboardRegistry = createSectionRegistry<
   []
 >({
   sections: DASHBOARD_SECTIONS,
-  defaultSection: 'overview',
+  defaultSection: 'models',
   basePath: '/dashboard',
   urlStyle: 'path',
 })

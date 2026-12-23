@@ -292,7 +292,6 @@ describe('KeyCharts', () => {
 
     for (const items of [userSectionItems, adminSectionItems]) {
       expect(items).toEqual([
-        { title: 'Overview', url: '/dashboard/overview' },
         { title: 'Model Call Analytics', url: '/dashboard/models' },
         { title: 'User Call Analytics', url: '/dashboard/keys' },
       ])

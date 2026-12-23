@@ -59,17 +59,14 @@ import type {
 
 const route = getRouteApi('/_authenticated/dashboard/$section')
 
-const LOG_STAT_CARD_FALLBACK_KEYS = [
-  'count',
-  'tokens',
-  'cache-read',
-  'cache-creation',
+const PRIMARY_STAT_FALLBACK_KEYS = [
   'daily-avg-tokens',
   'peak-day-tokens',
   'daily-avg-count',
   'daily-active-users',
   'peak-concurrency',
 ] as const
+const SECONDARY_STAT_FALLBACK_KEYS = ['count', 'tokens'] as const
 const PERFORMANCE_METRIC_FALLBACK_KEYS = [
   'success-rate',
   'average-latency',
@@ -125,22 +122,33 @@ const LazyFlowCharts = lazy(() =>
 function LogStatCardsFallback() {
   return (
     <div className='overflow-hidden rounded-lg border'>
-      <div className='grid min-w-0 grid-cols-2 sm:grid-cols-3 lg:grid-cols-3'>
-        {LOG_STAT_CARD_FALLBACK_KEYS.map((key, index) => (
+      <div className='divide-border/60 grid min-w-0 grid-cols-2 divide-x divide-y lg:grid-cols-5 lg:divide-y-0'>
+        {PRIMARY_STAT_FALLBACK_KEYS.map((key, index) => (
           <div
             key={key}
             className={cn(
-              'border-border/60 min-w-0 border-r border-b px-2.5 py-1.5 sm:px-3 sm:py-4 xl:px-4',
-              index === LOG_STAT_CARD_FALLBACK_KEYS.length - 1 &&
-                'col-span-2 sm:col-span-1'
+              'min-w-0 px-3 py-3 sm:px-4 sm:py-4',
+              index === PRIMARY_STAT_FALLBACK_KEYS.length - 1 &&
+                'col-span-2 lg:col-span-1'
             )}
           >
             <div className='flex items-center gap-1.5 sm:gap-2'>
-              <Skeleton className='size-4 rounded-sm sm:size-7 sm:rounded-md' />
+              <Skeleton className='size-5 rounded-md sm:size-7' />
+              <Skeleton className='h-4 w-20' />
+            </div>
+            <Skeleton className='mt-2 h-6 w-16 sm:h-7 sm:w-20' />
+            <Skeleton className='mt-1 hidden h-3.5 w-24 md:block' />
+          </div>
+        ))}
+      </div>
+      <div className='bg-muted/20 divide-border/60 grid min-w-0 grid-cols-2 divide-x border-t'>
+        {SECONDARY_STAT_FALLBACK_KEYS.map((key) => (
+          <div key={key} className='min-w-0 px-3 py-2.5 sm:px-4 sm:py-3'>
+            <div className='flex items-center gap-1.5 sm:gap-2'>
+              <Skeleton className='size-5 rounded-md' />
               <Skeleton className='h-4 w-16' />
             </div>
-            <Skeleton className='mt-1 h-5 w-16 sm:mt-2 sm:h-7 sm:w-20' />
-            <Skeleton className='mt-1 hidden h-3.5 w-28 md:block' />
+            <Skeleton className='mt-2 h-5 w-16 sm:h-6 sm:w-20' />
           </div>
         ))}
       </div>

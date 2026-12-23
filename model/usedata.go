@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -205,35 +206,69 @@ type DashboardSummaryMetrics struct {
 func GetDashboardSummaryMetrics(startTime int64, endTime int64, userId int, username string) (*DashboardSummaryMetrics, error) {
 	days := max(1, int(math.Ceil(float64(max(int64(0), endTime-startTime))/float64(dashboardSecondsPerDay))))
 
-	type activeUserRow struct {
-		UserID    int   `gorm:"column:user_id"`
+	type activeTokenRow struct {
+		TokenID   int   `gorm:"column:token_id"`
 		CreatedAt int64 `gorm:"column:created_at"`
 	}
 	quotaQuery := DB.Table("quota_data").
-		Select("DISTINCT user_id, created_at").
-		Where("created_at >= ? and created_at <= ?", startTime, endTime)
+		Select("DISTINCT token_id, created_at").
+		Where("created_at >= ? and created_at <= ? and token_id > 0", startTime, endTime)
 	if userId > 0 {
 		quotaQuery = quotaQuery.Where("user_id = ?", userId)
 	} else if username != "" {
 		quotaQuery = quotaQuery.Where("username = ?", username)
 	}
-	var activeRows []activeUserRow
+	var activeRows []activeTokenRow
 	if err := quotaQuery.Find(&activeRows).Error; err != nil {
 		return nil, err
 	}
 
-	usersByDay := make(map[string]map[int]struct{})
+	tokenIDSet := make(map[int]struct{}, len(activeRows))
+	tokenIDs := make([]int, 0, len(activeRows))
 	for _, row := range activeRows {
-		if row.UserID <= 0 {
+		if _, exists := tokenIDSet[row.TokenID]; exists {
 			continue
+		}
+		tokenIDSet[row.TokenID] = struct{}{}
+		tokenIDs = append(tokenIDs, row.TokenID)
+	}
+
+	virtualUserByTokenID := make(map[int]string, len(tokenIDs))
+	if len(tokenIDs) > 0 {
+		type tokenNameRow struct {
+			Id         int    `gorm:"column:id"`
+			ApikeyName string `gorm:"column:apikey_name"`
+			Name       string `gorm:"column:name"`
+		}
+		var tokenRows []tokenNameRow
+		if err := DB.Unscoped().Table("tokens").
+			Select("id, apikey_name, name").
+			Where("id IN ?", tokenIDs).
+			Find(&tokenRows).Error; err != nil {
+			return nil, err
+		}
+		for _, tok := range tokenRows {
+			if name := strings.TrimSpace(tok.ApikeyName); name != "" {
+				virtualUserByTokenID[tok.Id] = name
+			} else if name := strings.TrimSpace(tok.Name); name != "" {
+				virtualUserByTokenID[tok.Id] = name
+			}
+		}
+	}
+
+	usersByDay := make(map[string]map[string]struct{})
+	for _, row := range activeRows {
+		virtualUser := virtualUserByTokenID[row.TokenID]
+		if virtualUser == "" {
+			virtualUser = fmt.Sprintf("token:%d", row.TokenID)
 		}
 		dayKey := time.Unix(row.CreatedAt, 0).Format("2006-01-02")
 		dayUsers, ok := usersByDay[dayKey]
 		if !ok {
-			dayUsers = make(map[int]struct{})
+			dayUsers = make(map[string]struct{})
 			usersByDay[dayKey] = dayUsers
 		}
-		dayUsers[row.UserID] = struct{}{}
+		dayUsers[virtualUser] = struct{}{}
 	}
 	totalDailyUsers := 0
 	for _, dayUsers := range usersByDay {

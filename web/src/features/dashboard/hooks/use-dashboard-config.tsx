@@ -19,8 +19,6 @@ For commercial licensing, please contact support@quantumnous.com
 import {
   Hash,
   Layers,
-  Download,
-  Upload,
   Gauge,
   Flame,
   TrendingUp,
@@ -35,11 +33,14 @@ import { useTranslation } from 'react-i18next'
 import type { IconBadgeTone } from '@/components/ui/icon-badge'
 
 export type StatValueFormat = 'integer' | 'decimal1' | 'decimal2'
+export type StatCardGroup = 'primary' | 'secondary'
 
 interface StatCardConfig {
   key: string
+  group: StatCardGroup
   title: string
   description: string
+  tooltip: string
   icon: LucideIcon
   iconTone: IconBadgeTone
   format: StatValueFormat
@@ -51,45 +52,13 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
 
   return [
     {
-      key: 'count',
-      title: t('Total Count'),
-      description: t('Statistical count'),
-      icon: Hash,
-      iconTone: 'info',
-      format: 'integer',
-      getValue: (stat) => stat?.count ?? 0,
-    },
-    {
-      key: 'tokens',
-      title: t('Total Tokens'),
-      description: t('Statistical tokens'),
-      icon: Layers,
-      iconTone: 'chart-4',
-      format: 'integer',
-      getValue: (stat) => stat?.tokens ?? 0,
-    },
-    {
-      key: 'cacheRead',
-      title: t('Cache Read'),
-      description: t('Statistical tokens'),
-      icon: Download,
-      iconTone: 'chart-3',
-      format: 'integer',
-      getValue: (stat) => stat?.cacheRead ?? 0,
-    },
-    {
-      key: 'cacheCreation',
-      title: t('Cache Write'),
-      description: t('Statistical tokens'),
-      icon: Upload,
-      iconTone: 'chart-5',
-      format: 'integer',
-      getValue: (stat) => stat?.cacheCreation ?? 0,
-    },
-    {
       key: 'dailyAvgTokensWan',
+      group: 'primary',
       title: t('Daily Avg Tokens (10K)'),
       description: t('Average daily tokens in 10K'),
+      tooltip: t(
+        'Total tokens consumed divided by the number of days in the selected period, in units of 10,000 tokens.'
+      ),
       icon: BarChart3,
       iconTone: 'chart-2',
       format: 'decimal2',
@@ -97,8 +66,12 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
     },
     {
       key: 'peakDayTokensWan',
+      group: 'primary',
       title: t('Peak Daily Tokens (10K)'),
       description: t('Highest single-day tokens in 10K'),
+      tooltip: t(
+        'Highest single-day total token consumption within the selected period, in units of 10,000 tokens.'
+      ),
       icon: ArrowUpRight,
       iconTone: 'warning',
       format: 'decimal2',
@@ -106,8 +79,12 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
     },
     {
       key: 'dailyAvgCount',
+      group: 'primary',
       title: t('Daily Avg Requests'),
       description: t('Average requests per day'),
+      tooltip: t(
+        'Total API requests divided by the number of days in the selected period.'
+      ),
       icon: Activity,
       iconTone: 'info',
       format: 'decimal1',
@@ -115,8 +92,12 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
     },
     {
       key: 'dailyActiveUsers',
+      group: 'primary',
       title: t('Daily Active Users'),
       description: t('Average active users per day'),
+      tooltip: t(
+        'Average number of distinct active API key names (virtual users) per day over the selected period.'
+      ),
       icon: Users,
       iconTone: 'success',
       format: 'decimal1',
@@ -124,12 +105,42 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
     },
     {
       key: 'peakConcurrency',
+      group: 'primary',
       title: t('Peak Concurrency'),
       description: t('Max concurrent requests'),
+      tooltip: t(
+        'Maximum number of overlapping in-flight requests within the selected period, derived from consume log durations.'
+      ),
       icon: Gauge,
       iconTone: 'chart-1',
       format: 'integer',
       getValue: (stat) => stat?.peakConcurrency ?? 0,
+    },
+    {
+      key: 'count',
+      group: 'secondary',
+      title: t('Total API Requests'),
+      description: t('Statistical count'),
+      tooltip: t(
+        'Total number of API requests recorded in the selected time range.'
+      ),
+      icon: Hash,
+      iconTone: 'info',
+      format: 'integer',
+      getValue: (stat) => stat?.count ?? 0,
+    },
+    {
+      key: 'tokens',
+      group: 'secondary',
+      title: t('Total Tokens'),
+      description: t('Statistical tokens'),
+      tooltip: t(
+        'Total prompt and completion tokens consumed in the selected time range.'
+      ),
+      icon: Layers,
+      iconTone: 'chart-4',
+      format: 'integer',
+      getValue: (stat) => stat?.tokens ?? 0,
     },
   ]
 }

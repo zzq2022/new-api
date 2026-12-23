@@ -306,13 +306,27 @@ func TestGetDashboardSummaryMetrics(t *testing.T) {
 
 	day1 := int64(1_700_000_000)
 	day2 := day1 + dashboardSecondsPerDay
-	// Day 1: user 1 (two hours) and user 2 -> 2 active users
-	// Day 2: user 1 -> 1 active user
-	// Over a 2-day window: (2 + 1) / 2 = 1.5 daily active users
-	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "m1", CreatedAt: day1, Count: 2, TokenUsed: 100})
-	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "m1", CreatedAt: day1 + 3600, Count: 1, TokenUsed: 50})
-	seedFlowQuotaData(t, QuotaData{UserID: 2, Username: "bob", ModelName: "m1", CreatedAt: day1, Count: 1, TokenUsed: 80})
-	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "m1", CreatedAt: day2, Count: 1, TokenUsed: 60})
+	// All tokens belong to the same admin user (user_id=1), using apikey_name as virtual user:
+	// - Token 101 & 102 share apikey_name "张志庆01" -> counted as 1 virtual user on day 1
+	// - Token 103 has apikey_name "张志庆02" -> 2nd virtual user on day 1
+	// - Token 104 (user 2) has empty apikey_name, falls back to name "bob-cli" -> 3rd virtual user on day 1
+	// Day 1: 3 virtual users; Day 2: 1 virtual user ("张志庆01")
+	// Over 2-day window: (3 + 1) / 2 = 2.0 daily active virtual users
+	tokens := []Token{
+		{Id: 101, UserId: 1, Key: "k-101", ApikeyName: "张志庆01", Name: "zzq01-a"},
+		{Id: 102, UserId: 1, Key: "k-102", ApikeyName: "张志庆01", Name: "zzq01-b"},
+		{Id: 103, UserId: 1, Key: "k-103", ApikeyName: "张志庆02", Name: "zzq02"},
+		{Id: 104, UserId: 2, Key: "k-104", ApikeyName: "", Name: "bob-cli"},
+	}
+	for i := range tokens {
+		require.NoError(t, DB.Create(&tokens[i]).Error)
+	}
+
+	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", TokenID: 101, ModelName: "m1", CreatedAt: day1, Count: 2, TokenUsed: 100})
+	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", TokenID: 102, ModelName: "m1", CreatedAt: day1 + 3600, Count: 1, TokenUsed: 50})
+	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", TokenID: 103, ModelName: "m1", CreatedAt: day1, Count: 1, TokenUsed: 80})
+	seedFlowQuotaData(t, QuotaData{UserID: 2, Username: "bob", TokenID: 104, ModelName: "m1", CreatedAt: day1, Count: 1, TokenUsed: 70})
+	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", TokenID: 101, ModelName: "m1", CreatedAt: day2, Count: 1, TokenUsed: 60})
 
 	// Overlapping consume logs around day1+100:
 	// req1: [day1+95, day1+105] (use_time=10)
@@ -331,12 +345,12 @@ func TestGetDashboardSummaryMetrics(t *testing.T) {
 
 	globalMetrics, err := GetDashboardSummaryMetrics(day1, day2+dashboardSecondsPerDay-1, 0, "")
 	require.NoError(t, err)
-	require.Equal(t, 1.5, globalMetrics.DailyActiveUsers)
+	require.Equal(t, 2.0, globalMetrics.DailyActiveUsers)
 	require.Equal(t, 3, globalMetrics.PeakConcurrency)
 
 	aliceMetrics, err := GetDashboardSummaryMetrics(day1, day2+dashboardSecondsPerDay-1, 0, "alice")
 	require.NoError(t, err)
-	require.Equal(t, 1.0, aliceMetrics.DailyActiveUsers)
+	require.Equal(t, 1.5, aliceMetrics.DailyActiveUsers)
 	require.Equal(t, 2, aliceMetrics.PeakConcurrency)
 
 	bobMetrics, err := GetDashboardSummaryMetrics(day1, day2+dashboardSecondsPerDay-1, 2, "")

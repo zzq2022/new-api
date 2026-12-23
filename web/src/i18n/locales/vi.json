@@ -1563,6 +1563,7 @@
     "Controls whether user verification (biometrics/PIN) is required during Passkey flows.": "Kiểm soát xem liệu có yêu cầu xác minh người dùng (sinh trắc học/mã PIN) trong các luồng Passkey hay không.",
     "Conversation": "Nội dung hội thoại",
     "Conversation cleared": "Đã xóa cuộc trò chuyện",
+    "Conversation Logs": "Nhật ký hội thoại",
     "Conversation Turn Details": "Chi tiết lượt hội thoại",
     "Conversation Turns": "Lượt hội thoại",
     "Conversion rate from USD to your custom currency": "Tỷ giá chuyển đổi từ USD sang đơn vị tiền tệ tùy chỉnh của bạn",

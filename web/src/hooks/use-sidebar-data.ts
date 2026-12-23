@@ -23,6 +23,7 @@ import {
   Key,
   LayoutDashboard,
   ListTodo,
+  MessageSquareText,
   Network,
   Radio,
   ServerCog,
@@ -66,6 +67,11 @@ export function useSidebarData(): SidebarData {
             title: t('Usage Logs'),
             url: '/usage-logs/common',
             icon: FileText,
+          },
+          {
+            title: t('Conversation Logs'),
+            url: '/usage-logs/turns',
+            icon: MessageSquareText,
           },
           {
             title: t('Audit Logs'),

@@ -1563,6 +1563,7 @@
     "Controls whether user verification (biometrics/PIN) is required during Passkey flows.": "Passkeyフロー中にユーザー認証（生体認証/PIN）が必要かどうかを制御します。",
     "Conversation": "会話内容",
     "Conversation cleared": "会話を消去しました",
+    "Conversation Logs": "会話ログ",
     "Conversation Turn Details": "会話ターン詳細",
     "Conversation Turns": "会話ターン",
     "Conversion rate from USD to your custom currency": "USDからカスタム通貨への換算レート",

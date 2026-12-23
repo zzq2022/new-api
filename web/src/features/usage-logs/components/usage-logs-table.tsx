@@ -52,11 +52,7 @@ import { CommonLogsFilterBar } from './common-logs-filter-bar'
 import { TaskLogsFilterBar } from './task-logs-filter-bar'
 import { TurnGroupedLogsView } from './turn-grouped-logs-view'
 import { UsageLogsMobileList } from './usage-logs-mobile-card'
-import {
-  useLogsViewScope,
-  useUsageLogsContext,
-  type LogsViewAccess,
-} from './usage-logs-provider'
+import { useLogsViewScope, type LogsViewAccess } from './usage-logs-provider'
 
 const route = getRouteApi('/_authenticated/usage-logs/$section')
 
@@ -88,9 +84,13 @@ function deserializeLogTypeFilter(value: unknown): unknown[] {
 
 interface UsageLogsTableProps {
   logCategory: LogCategory
+  groupByTurns?: boolean
 }
 
-export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
+export function UsageLogsTable({
+  logCategory,
+  groupByTurns = false,
+}: UsageLogsTableProps) {
   const { t } = useTranslation()
   const getColumnClassName = useCallback(
     () => (logCategory === 'common' ? 'py-2' : 'py-3.5'),
@@ -101,7 +101,6 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     isRootView: isRoot,
     viewAccess,
   } = useLogsViewScope()
-  const { displayMode } = useUsageLogsContext()
   const isMobile = useMediaQuery('(max-width: 640px)')
   const searchParams = route.useSearch()
   const userId = useAuthStore((state) => state.auth.user?.id)
@@ -234,7 +233,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
 
   const isCommon = logCategory === 'common'
 
-  if (isCommon && displayMode === 'turns') {
+  if (isCommon && groupByTurns) {
     return (
       <TurnGroupedLogsView
         table={table}

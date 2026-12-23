@@ -1563,6 +1563,7 @@
     "Controls whether user verification (biometrics/PIN) is required during Passkey flows.": "Controls whether user verification (biometrics/PIN) is required during Passkey flows.",
     "Conversation": "Conversation",
     "Conversation cleared": "Conversation cleared",
+    "Conversation Logs": "Conversation Logs",
     "Conversation Turn Details": "Conversation Turn Details",
     "Conversation Turns": "Conversation Turns",
     "Conversion rate from USD to your custom currency": "Conversion rate from USD to your custom currency",

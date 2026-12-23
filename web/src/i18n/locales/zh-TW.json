@@ -1563,6 +1563,7 @@
     "Controls whether user verification (biometrics/PIN) is required during Passkey flows.": "控制在通行金鑰流程中是否需要用戶驗證（生物識別/PIN）。",
     "Conversation": "對話內容",
     "Conversation cleared": "對話已清空",
+    "Conversation Logs": "對話日誌",
     "Conversation Turn Details": "對話輪次詳情",
     "Conversation Turns": "對話輪次",
     "Conversion rate from USD to your custom currency": "從美元到您的自訂貨幣的轉換率",

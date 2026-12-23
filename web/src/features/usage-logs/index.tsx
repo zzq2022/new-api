@@ -28,7 +28,6 @@ import { useSidebarConfig } from '@/hooks/use-sidebar-config'
 
 import { UserInfoDialog } from './components/dialogs/user-info-dialog'
 import {
-  type LogsDisplayMode,
   type LogsViewScope,
   UsageLogsProvider,
   useLogsViewScope,
@@ -47,6 +46,9 @@ const TASK_LOG_SECTIONS = ['drawing', 'task'] as const
 const SECTION_META: Record<UsageLogsSectionId, { titleKey: string }> = {
   common: {
     titleKey: 'Common Logs',
+  },
+  turns: {
+    titleKey: 'Conversation Logs',
   },
   drawing: {
     titleKey: 'Drawing Logs',
@@ -71,8 +73,6 @@ function UsageLogsContent() {
     affinityTarget,
     affinityDialogOpen,
     setAffinityDialogOpen,
-    displayMode,
-    setDisplayMode,
   } = useUsageLogsContext()
   const { canManageScope, viewScope, setViewScope } = useLogsViewScope()
   const tabNavGroups = useMemo<NavGroup[]>(
@@ -120,19 +120,13 @@ function UsageLogsContent() {
     [setViewScope]
   )
 
-  const handleDisplayModeChange = useCallback(
-    (mode: string) => {
-      if (mode === 'turns' || mode === 'raw') {
-        setDisplayMode(mode as LogsDisplayMode)
-      }
-    },
-    [setDisplayMode]
-  )
-
+  const isTurnsPage = activeCategory === 'turns'
   const pageMeta =
-    activeCategory === 'common' ? SECTION_META.common : SECTION_META.task
+    activeCategory === 'common' || isTurnsPage
+      ? SECTION_META[activeCategory]
+      : SECTION_META.task
   const showTaskSwitcher =
-    activeCategory !== 'common' && visibleSections.length > 1
+    activeCategory !== 'common' && !isTurnsPage && visibleSections.length > 1
 
   return (
     <>
@@ -141,26 +135,14 @@ function UsageLogsContent() {
           {t(pageMeta.titleKey)}
         </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
-          <div className='flex flex-wrap items-center gap-2'>
-            {activeCategory === 'common' && (
-              <Tabs value={displayMode} onValueChange={handleDisplayModeChange}>
-                <TabsList>
-                  <TabsTrigger value='turns'>
-                    {t('Conversation Turns')}
-                  </TabsTrigger>
-                  <TabsTrigger value='raw'>{t('API Calls')}</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            )}
-            {canManageScope && (
-              <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
-                <TabsList>
-                  <TabsTrigger value='all'>{t('All')}</TabsTrigger>
-                  <TabsTrigger value='self'>{t('Only Mine')}</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            )}
-          </div>
+          {canManageScope && (
+            <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
+              <TabsList>
+                <TabsTrigger value='all'>{t('All')}</TabsTrigger>
+                <TabsTrigger value='self'>{t('Only Mine')}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )}
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
           <div className='flex h-full min-h-0 flex-col gap-4'>
@@ -176,7 +158,10 @@ function UsageLogsContent() {
               </Tabs>
             )}
             <div className='min-h-0 flex-1'>
-              <UsageLogsTable logCategory={activeCategory} />
+              <UsageLogsTable
+                logCategory={isTurnsPage ? 'common' : activeCategory}
+                groupByTurns={isTurnsPage}
+              />
             </div>
           </div>
         </SectionPageLayout.Content>

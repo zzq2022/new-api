@@ -28,6 +28,11 @@ const USAGE_LOGS_SECTIONS = [
     build: () => null, // Content is rendered directly in the page component
   },
   {
+    id: 'turns',
+    titleKey: 'Conversation Logs',
+    build: () => null, // Content is rendered directly in the page component
+  },
+  {
     id: 'drawing',
     titleKey: 'Drawing Logs',
     build: () => null, // Content is rendered directly in the page component

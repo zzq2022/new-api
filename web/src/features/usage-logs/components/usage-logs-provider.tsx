@@ -26,7 +26,6 @@ import type { ChannelAffinityInfo } from '../types'
 
 export type LogsViewScope = 'all' | 'self'
 export type LogsViewAccess = 'self' | 'admin' | 'root'
-export type LogsDisplayMode = 'turns' | 'raw'
 
 export function resolveLogsViewAccess(
   role: number,
@@ -49,8 +48,6 @@ interface UsageLogsContextValue {
   setSensitiveVisible: (visible: boolean) => void
   viewScope: LogsViewScope
   setViewScope: (scope: LogsViewScope) => void
-  displayMode: LogsDisplayMode
-  setDisplayMode: (mode: LogsDisplayMode) => void
 }
 
 const UsageLogsContext = createContext<UsageLogsContextValue | undefined>(
@@ -65,7 +62,6 @@ export function UsageLogsProvider({ children }: { children: ReactNode }) {
   const [affinityDialogOpen, setAffinityDialogOpen] = useState(false)
   const [sensitiveVisible, setSensitiveVisible] = useState(true)
   const [viewScope, setViewScope] = useState<LogsViewScope>('all')
-  const [displayMode, setDisplayMode] = useState<LogsDisplayMode>('turns')
 
   return (
     <UsageLogsContext.Provider
@@ -82,8 +78,6 @@ export function UsageLogsProvider({ children }: { children: ReactNode }) {
         setSensitiveVisible,
         viewScope,
         setViewScope,
-        displayMode,
-        setDisplayMode,
       }}
     >
       {children}

@@ -18,21 +18,23 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   Hash,
-  Coins,
   Layers,
   Download,
   Upload,
   Gauge,
-  Zap,
   Flame,
   TrendingUp,
   Activity,
+  Users,
+  BarChart3,
+  ArrowUpRight,
   type LucideIcon,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { IconBadgeTone } from '@/components/ui/icon-badge'
-import { safeDivide } from '@/features/dashboard/lib'
+
+export type StatValueFormat = 'integer' | 'decimal1' | 'decimal2'
 
 interface StatCardConfig {
   key: string
@@ -40,7 +42,8 @@ interface StatCardConfig {
   description: string
   icon: LucideIcon
   iconTone: IconBadgeTone
-  getValue: (stat: Record<string, number>, days?: number) => number
+  format: StatValueFormat
+  getValue: (stat: Record<string, number>) => number
 }
 
 export function useModelStatCardsConfig(): StatCardConfig[] {
@@ -53,7 +56,8 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
       description: t('Statistical count'),
       icon: Hash,
       iconTone: 'info',
-      getValue: (stat) => stat?.rpm ?? 0,
+      format: 'integer',
+      getValue: (stat) => stat?.count ?? 0,
     },
     {
       key: 'tokens',
@@ -61,7 +65,8 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
       description: t('Statistical tokens'),
       icon: Layers,
       iconTone: 'chart-4',
-      getValue: (stat) => stat?.tpm ?? 0,
+      format: 'integer',
+      getValue: (stat) => stat?.tokens ?? 0,
     },
     {
       key: 'cacheRead',
@@ -69,6 +74,7 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
       description: t('Statistical tokens'),
       icon: Download,
       iconTone: 'chart-3',
+      format: 'integer',
       getValue: (stat) => stat?.cacheRead ?? 0,
     },
     {
@@ -77,33 +83,53 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
       description: t('Statistical tokens'),
       icon: Upload,
       iconTone: 'chart-5',
+      format: 'integer',
       getValue: (stat) => stat?.cacheCreation ?? 0,
     },
     {
-      key: 'avgRpm',
-      title: t('Average RPM'),
-      description: t('Requests per minute'),
-      icon: Gauge,
+      key: 'dailyAvgTokensWan',
+      title: t('Daily Avg Tokens (10K)'),
+      description: t('Average daily tokens in 10K'),
+      icon: BarChart3,
       iconTone: 'chart-2',
-      getValue: (stat, timeRangeMinutes = 1) =>
-        safeDivide(stat?.rpm ?? 0, timeRangeMinutes),
+      format: 'decimal2',
+      getValue: (stat) => stat?.dailyAvgTokensWan ?? 0,
     },
     {
-      key: 'avgTpm',
-      title: t('Average TPM'),
-      description: t('Tokens per minute'),
-      icon: Zap,
+      key: 'peakDayTokensWan',
+      title: t('Peak Daily Tokens (10K)'),
+      description: t('Highest single-day tokens in 10K'),
+      icon: ArrowUpRight,
       iconTone: 'warning',
-      getValue: (stat, timeRangeMinutes = 1) =>
-        safeDivide(stat?.tpm ?? 0, timeRangeMinutes),
+      format: 'decimal2',
+      getValue: (stat) => stat?.peakDayTokensWan ?? 0,
     },
     {
-      key: 'quota',
-      title: t('Total Quota'),
-      description: t('Statistical quota'),
-      icon: Coins,
+      key: 'dailyAvgCount',
+      title: t('Daily Avg Requests'),
+      description: t('Average requests per day'),
+      icon: Activity,
+      iconTone: 'info',
+      format: 'decimal1',
+      getValue: (stat) => stat?.dailyAvgCount ?? 0,
+    },
+    {
+      key: 'dailyActiveUsers',
+      title: t('Daily Active Users'),
+      description: t('Average active users per day'),
+      icon: Users,
       iconTone: 'success',
-      getValue: (stat) => stat?.quota ?? 0,
+      format: 'decimal1',
+      getValue: (stat) => stat?.dailyActiveUsers ?? 0,
+    },
+    {
+      key: 'peakConcurrency',
+      title: t('Peak Concurrency'),
+      description: t('Max concurrent requests'),
+      icon: Gauge,
+      iconTone: 'chart-1',
+      format: 'integer',
+      getValue: (stat) => stat?.peakConcurrency ?? 0,
     },
   ]
 }

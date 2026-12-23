@@ -21,19 +21,26 @@ import { useTranslation } from 'react-i18next'
 
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getUserQuotaDates } from '@/features/dashboard/api'
-import { useModelStatCardsConfig } from '@/features/dashboard/hooks/use-dashboard-config'
+import {
+  getDashboardSummaryMetrics,
+  getUserQuotaDates,
+} from '@/features/dashboard/api'
+import {
+  type StatValueFormat,
+  useModelStatCardsConfig,
+} from '@/features/dashboard/hooks/use-dashboard-config'
 import {
   buildQueryParams,
   calculateDashboardStats,
   resolveDashboardTimeRange,
 } from '@/features/dashboard/lib'
 import type {
+  DashboardSummaryMetrics,
   QuotaDataItem,
   DashboardFilters,
 } from '@/features/dashboard/types'
 import { toIntlLocale } from '@/i18n/languages'
-import { formatCompactNumber, formatNumber, formatQuota } from '@/lib/format'
+import { formatCompactNumber, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -44,7 +51,22 @@ interface LogStatCardsProps {
 
 const MAX_INLINE_STAT_CHARS = 7
 
-function formatStatNumber(value: number, locale: Intl.LocalesArgument) {
+function formatStatNumber(
+  value: number,
+  locale: Intl.LocalesArgument,
+  format: StatValueFormat
+) {
+  if (format === 'decimal1' || format === 'decimal2') {
+    const digits = format === 'decimal2' ? 2 : 1
+    const formatted = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: digits,
+    }).format(value)
+    return {
+      displayValue: formatted,
+      fullValue: formatted,
+    }
+  }
   const fullValue = formatNumber(value, locale)
   const displayValue =
     fullValue.length > MAX_INLINE_STAT_CHARS
@@ -58,17 +80,17 @@ function formatStatNumber(value: number, locale: Intl.LocalesArgument) {
 }
 
 export function LogStatCards(props: LogStatCardsProps) {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const statCardsConfig = useModelStatCardsConfig()
   const user = useAuthStore((state) => state.auth.user)
   const isAdmin = !!(user?.role && user.role >= 10)
   const [stats, setStats] = useState<ReturnType<
     typeof calculateDashboardStats
   > | null>(null)
+  const [summaryMetrics, setSummaryMetrics] =
+    useState<DashboardSummaryMetrics | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
-
-  const [timeRangeMinutes, setTimeRangeMinutes] = useState(0)
 
   const { filters, onDataUpdate } = props
 
@@ -84,6 +106,7 @@ export function LogStatCards(props: LogStatCardsProps) {
       resolveDashboardTimeRange(filters)
     if (invalidRange) {
       setStats(null)
+      setSummaryMetrics(null)
       setError(true)
       setLoading(false)
       onDataUpdate?.([], false)
@@ -93,19 +116,31 @@ export function LogStatCards(props: LogStatCardsProps) {
     }
 
     const timeRange = { start_timestamp, end_timestamp }
-    const timeDiff = (timeRange.end_timestamp - timeRange.start_timestamp) / 60
-    setTimeRangeMinutes(timeDiff)
+    const rangeSeconds = Math.max(0, end_timestamp - start_timestamp)
+    const queryParams = buildQueryParams(timeRange, filters)
+    const metricsParams = {
+      start_timestamp,
+      end_timestamp,
+      ...(filters?.username?.trim()
+        ? { username: filters.username.trim() }
+        : {}),
+    }
 
-    void getUserQuotaDates(buildQueryParams(timeRange, filters), isAdmin)
-      .then((res) => {
+    void Promise.all([
+      getUserQuotaDates(queryParams, isAdmin),
+      getDashboardSummaryMetrics(metricsParams, isAdmin).catch(() => null),
+    ])
+      .then(([quotaRes, metricsRes]) => {
         if (abortController.signal.aborted) return
-        const data = res?.data || []
-        setStats(calculateDashboardStats(data))
+        const data = quotaRes?.data || []
+        setStats(calculateDashboardStats(data, rangeSeconds))
+        setSummaryMetrics(metricsRes?.success ? (metricsRes.data ?? null) : null)
         onDataUpdate?.(data, false)
       })
       .catch(() => {
         if (abortController.signal.aborted) return
         setStats(null)
+        setSummaryMetrics(null)
         setError(true)
         onDataUpdate?.([], false)
       })
@@ -121,23 +156,21 @@ export function LogStatCards(props: LogStatCardsProps) {
   }, [filters, isAdmin, onDataUpdate])
 
   const adaptedStats = {
-    rpm: stats?.totalCount ?? 0,
-    quota: stats?.totalQuota ?? 0,
-    tpm: stats?.totalTokens ?? 0,
+    count: stats?.totalCount ?? 0,
+    tokens: stats?.totalTokens ?? 0,
     cacheRead: stats?.totalCacheReadTokens ?? 0,
     cacheCreation: stats?.totalCacheCreationTokens ?? 0,
+    dailyAvgTokensWan: stats?.dailyAvgTokensWan ?? 0,
+    peakDayTokensWan: stats?.peakDayTokensWan ?? 0,
+    dailyAvgCount: stats?.dailyAvgCount ?? 0,
+    dailyActiveUsers: summaryMetrics?.daily_active_users ?? 0,
+    peakConcurrency: summaryMetrics?.peak_concurrency ?? 0,
   }
 
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const items = statCardsConfig.map((config) => {
-    const rawValue = config.getValue(adaptedStats, timeRangeMinutes)
-    const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
-    const formatted =
-      config.key === 'quota'
-        ? {
-            displayValue: formatQuota(rawValue),
-            fullValue: formatQuota(rawValue),
-          }
-        : formatStatNumber(rawValue, locale)
+    const rawValue = config.getValue(adaptedStats)
+    const formatted = formatStatNumber(rawValue, locale, config.format)
 
     return {
       key: config.key,
@@ -152,7 +185,7 @@ export function LogStatCards(props: LogStatCardsProps) {
 
   return (
     <div className='overflow-hidden rounded-lg border'>
-      <div className='divide-border/60 grid min-w-0 grid-cols-2 divide-x sm:grid-cols-3 lg:grid-cols-7'>
+      <div className='grid min-w-0 grid-cols-2 sm:grid-cols-3'>
         {items.map((it, idx) => {
           const Icon = it.icon
           let valueContent
@@ -197,7 +230,7 @@ export function LogStatCards(props: LogStatCardsProps) {
               aria-label={it.title}
               aria-busy={loading}
               className={cn(
-                'min-w-0 px-2.5 py-1.5 sm:px-3 sm:py-4 xl:px-4',
+                'border-border/60 min-w-0 border-r border-b px-2.5 py-1.5 sm:px-3 sm:py-4 xl:px-4',
                 idx === items.length - 1 &&
                   items.length % 2 !== 0 &&
                   'col-span-2 sm:col-span-1'
@@ -224,11 +257,11 @@ export function LogStatCards(props: LogStatCardsProps) {
           )
         })}
       </div>
-      {/*<p className='text-muted-foreground border-t px-3 py-2 text-xs'>*/}
-      {/*  {t(*/}
-      {/*    'Cache usage is recorded only after the upgrade; historical data is not backfilled.'*/}
-      {/*  )}*/}
-      {/*</p>*/}
+      <p className='text-muted-foreground border-t px-3 py-2 text-xs sm:px-4'>
+        {t(
+          'Defaults to the last 30 days (customizable in Filter). Daily averages are calculated over the selected period; peak concurrency is derived from consume log durations.'
+        )}
+      </p>
     </div>
   )
 }

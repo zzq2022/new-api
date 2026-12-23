@@ -35,6 +35,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import {
+  DEFAULT_TIME_RANGE_DAYS,
   TIME_GRANULARITY_OPTIONS,
   TIME_RANGE_PRESETS,
 } from '@/features/dashboard/constants'
@@ -42,16 +43,12 @@ import {
   buildDefaultDashboardFilters,
   normalizeDashboardFilters,
 } from '@/features/dashboard/lib'
-import type {
-  DashboardChartPreferences,
-  DashboardFilters,
-} from '@/features/dashboard/types'
+import type { DashboardFilters } from '@/features/dashboard/types'
 import type { TimeGranularity } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 interface ModelsFilterProps {
-  preferences: DashboardChartPreferences
   // The filters currently applied to the dashboard. The dialog edits a copy of
   // these so reopening it never discards a manually picked range.
   currentFilters: DashboardFilters
@@ -62,11 +59,10 @@ interface ModelsFilterProps {
 }
 
 // Quick-range presets imply a sensible granularity (matching the app's
-// range<->granularity pairing), so picking "7 Days" requests daily buckets
-// instead of leaving the granularity on its previous value (e.g. hourly).
+// range<->granularity pairing), so picking "7 Days" or "30 Days" requests
+// daily buckets instead of leaving the granularity on hourly.
 function granularityForRangeDays(days: number): TimeGranularity {
   if (days <= 1) return 'hour'
-  if (days >= 29) return 'week'
   return 'day'
 }
 
@@ -92,33 +88,27 @@ export function ModelsFilter(props: ModelsFilterProps) {
 
   const [open, setOpen] = useState(false)
   const [filters, setFilters] = useState<DashboardFilters>(
-    () =>
-      props.currentFilters ?? buildDefaultDashboardFilters(props.preferences)
+    () => props.currentFilters ?? buildDefaultDashboardFilters()
   )
 
   const handleOpenChange = (nextOpen: boolean) => {
     // Sync the editing state from the applied filters every time the dialog
     // opens so a previously applied manual range is preserved.
     if (nextOpen) {
-      setFilters(
-        props.currentFilters ?? buildDefaultDashboardFilters(props.preferences)
-      )
+      setFilters(props.currentFilters ?? buildDefaultDashboardFilters())
     }
     setOpen(nextOpen)
   }
 
   const handleApply = () => {
     props.onFilterChange(
-      normalizeDashboardFilters(
-        filters,
-        props.preferences.defaultTimeRangeDays
-      )
+      normalizeDashboardFilters(filters, DEFAULT_TIME_RANGE_DAYS)
     )
     setOpen(false)
   }
 
   const handleReset = () => {
-    setFilters(buildDefaultDashboardFilters(props.preferences))
+    setFilters(buildDefaultDashboardFilters())
     props.onReset()
     setOpen(false)
   }
@@ -132,7 +122,7 @@ export function ModelsFilter(props: ModelsFilterProps) {
       if (field === 'start_timestamp' || field === 'end_timestamp') {
         next.selected_range =
           !next.start_timestamp && !next.end_timestamp
-            ? props.preferences.defaultTimeRangeDays
+            ? DEFAULT_TIME_RANGE_DAYS
             : null
       }
       return next

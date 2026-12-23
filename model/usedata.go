@@ -1,7 +1,10 @@
 package model
 
 import (
+	"cmp"
 	"fmt"
+	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -190,4 +193,105 @@ func GetAllQuotaDates(startTime int64, endTime int64, username string) (quotaDat
 	//err = DB.Table("quota_data").Where("created_at >= ? and created_at <= ?", startTime, endTime).Find(&quotaDatas).Error
 	err = DB.Table("quota_data").Select("model_name, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used, sum(cache_read_tokens) as cache_read_tokens, sum(cache_creation_tokens) as cache_creation_tokens, created_at").Where("created_at >= ? and created_at <= ?", startTime, endTime).Group("model_name, created_at").Find(&quotaDatas).Error
 	return quotaDatas, err
+}
+
+const dashboardSecondsPerDay = 24 * 60 * 60
+
+type DashboardSummaryMetrics struct {
+	DailyActiveUsers float64 `json:"daily_active_users"`
+	PeakConcurrency  int     `json:"peak_concurrency"`
+}
+
+func GetDashboardSummaryMetrics(startTime int64, endTime int64, userId int, username string) (*DashboardSummaryMetrics, error) {
+	days := max(1, int(math.Ceil(float64(max(int64(0), endTime-startTime))/float64(dashboardSecondsPerDay))))
+
+	type activeUserRow struct {
+		UserID    int   `gorm:"column:user_id"`
+		CreatedAt int64 `gorm:"column:created_at"`
+	}
+	quotaQuery := DB.Table("quota_data").
+		Select("DISTINCT user_id, created_at").
+		Where("created_at >= ? and created_at <= ?", startTime, endTime)
+	if userId > 0 {
+		quotaQuery = quotaQuery.Where("user_id = ?", userId)
+	} else if username != "" {
+		quotaQuery = quotaQuery.Where("username = ?", username)
+	}
+	var activeRows []activeUserRow
+	if err := quotaQuery.Find(&activeRows).Error; err != nil {
+		return nil, err
+	}
+
+	usersByDay := make(map[string]map[int]struct{})
+	for _, row := range activeRows {
+		if row.UserID <= 0 {
+			continue
+		}
+		dayKey := time.Unix(row.CreatedAt, 0).Format("2006-01-02")
+		dayUsers, ok := usersByDay[dayKey]
+		if !ok {
+			dayUsers = make(map[int]struct{})
+			usersByDay[dayKey] = dayUsers
+		}
+		dayUsers[row.UserID] = struct{}{}
+	}
+	totalDailyUsers := 0
+	for _, dayUsers := range usersByDay {
+		totalDailyUsers += len(dayUsers)
+	}
+	dailyActiveUsers := math.Round(float64(totalDailyUsers)/float64(days)*10) / 10
+
+	type logSpanRow struct {
+		CreatedAt int64 `gorm:"column:created_at"`
+		UseTime   int   `gorm:"column:use_time"`
+	}
+	logDB := LOG_DB
+	if logDB == nil {
+		logDB = DB
+	}
+	logQuery := logDB.Table("logs").
+		Select("created_at, use_time").
+		Where("type = ? and created_at >= ? and created_at <= ?", LogTypeConsume, startTime, endTime)
+	if userId > 0 {
+		logQuery = logQuery.Where("user_id = ?", userId)
+	} else if username != "" {
+		logQuery = logQuery.Where("username = ?", username)
+	}
+	var logSpans []logSpanRow
+	if err := logQuery.Find(&logSpans).Error; err != nil {
+		return nil, err
+	}
+
+	type concurrencyEvent struct {
+		ts    int64
+		delta int
+	}
+	events := make([]concurrencyEvent, 0, len(logSpans)*2)
+	for _, span := range logSpans {
+		duration := max(1, span.UseTime)
+		events = append(events,
+			concurrencyEvent{ts: span.CreatedAt - int64(duration), delta: 1},
+			concurrencyEvent{ts: span.CreatedAt, delta: -1},
+		)
+	}
+	slices.SortFunc(events, func(a, b concurrencyEvent) int {
+		if c := cmp.Compare(a.ts, b.ts); c != 0 {
+			return c
+		}
+		return cmp.Compare(b.delta, a.delta)
+	})
+
+	currentConcurrency := 0
+	peakConcurrency := 0
+	for _, ev := range events {
+		currentConcurrency += ev.delta
+		if currentConcurrency > peakConcurrency {
+			peakConcurrency = currentConcurrency
+		}
+	}
+
+	return &DashboardSummaryMetrics{
+		DailyActiveUsers: dailyActiveUsers,
+		PeakConcurrency:  peakConcurrency,
+	}, nil
 }

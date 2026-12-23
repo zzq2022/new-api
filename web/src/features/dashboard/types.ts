@@ -35,6 +35,11 @@ export interface QuotaDataItem {
   quota?: number
 }
 
+export interface DashboardSummaryMetrics {
+  daily_active_users: number
+  peak_concurrency: number
+}
+
 export interface KeyQuotaDataItem {
   token_id: number
   apikey_name?: string

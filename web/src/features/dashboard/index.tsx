@@ -36,16 +36,13 @@ import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { ModelsChartPreferences } from './components/models/models-chart-preferences'
 import { ModelsFilter } from './components/models/models-filter-dialog'
 import { OverviewDashboard } from './components/overview/overview-dashboard'
 import { DEFAULT_TIME_GRANULARITY, TIME_RANGE_PRESETS } from './constants'
 import {
   buildDefaultDashboardFilters,
   getDefaultDays,
-  getSavedChartPreferences,
   getSavedGranularity,
-  saveChartPreferences,
 } from './lib'
 import {
   type DashboardSectionId,
@@ -54,7 +51,6 @@ import {
   DASHBOARD_SECTION_IDS,
 } from './section-registry'
 import type {
-  DashboardChartPreferences,
   DashboardFilters,
   KeyChartOptions,
   QuotaDataItem,
@@ -65,12 +61,14 @@ const route = getRouteApi('/_authenticated/dashboard/$section')
 
 const LOG_STAT_CARD_FALLBACK_KEYS = [
   'count',
-  'quota',
   'tokens',
   'cache-read',
   'cache-creation',
-  'average-rpm',
-  'average-tpm',
+  'daily-avg-tokens',
+  'peak-day-tokens',
+  'daily-avg-count',
+  'daily-active-users',
+  'peak-concurrency',
 ] as const
 const PERFORMANCE_METRIC_FALLBACK_KEYS = [
   'success-rate',
@@ -127,12 +125,12 @@ const LazyFlowCharts = lazy(() =>
 function LogStatCardsFallback() {
   return (
     <div className='overflow-hidden rounded-lg border'>
-      <div className='divide-border/60 grid min-w-0 grid-cols-2 divide-x sm:grid-cols-3 lg:grid-cols-7'>
+      <div className='grid min-w-0 grid-cols-2 sm:grid-cols-3 lg:grid-cols-3'>
         {LOG_STAT_CARD_FALLBACK_KEYS.map((key, index) => (
           <div
             key={key}
             className={cn(
-              'min-w-0 px-2.5 py-1.5 sm:px-3 sm:py-4 xl:px-4',
+              'border-border/60 min-w-0 border-r border-b px-2.5 py-1.5 sm:px-3 sm:py-4 xl:px-4',
               index === LOG_STAT_CARD_FALLBACK_KEYS.length - 1 &&
                 'col-span-2 sm:col-span-1'
             )}
@@ -218,10 +216,8 @@ export function Dashboard() {
 
   const [modelData, setModelData] = useState<QuotaDataItem[]>([])
   const [dataLoading, setDataLoading] = useState(false)
-  const [chartPreferences, setChartPreferences] =
-    useState<DashboardChartPreferences>(() => getSavedChartPreferences())
   const [dashboardFilters, setDashboardFilters] = useState<DashboardFilters>(
-    () => buildDefaultDashboardFilters(getSavedChartPreferences())
+    () => buildDefaultDashboardFilters()
   )
   const [userChartsFilters, setUserChartsFilters] = useState<UserChartsFilters>(
     () => {
@@ -244,22 +240,13 @@ export function Dashboard() {
   }, [])
 
   const handleResetFilters = useCallback(() => {
-    setDashboardFilters(buildDefaultDashboardFilters(chartPreferences))
-  }, [chartPreferences])
+    setDashboardFilters(buildDefaultDashboardFilters())
+  }, [])
 
   const handleDataUpdate = useCallback(
     (data: QuotaDataItem[], loading: boolean) => {
       setModelData(data)
       setDataLoading(loading)
-    },
-    []
-  )
-
-  const handleChartPreferencesChange = useCallback(
-    (preferences: DashboardChartPreferences) => {
-      setChartPreferences(preferences)
-      setDashboardFilters(buildDefaultDashboardFilters(preferences))
-      saveChartPreferences(preferences)
     },
     []
   )
@@ -315,12 +302,7 @@ export function Dashboard() {
             )}
           </span>
         )}
-        <ModelsChartPreferences
-          preferences={chartPreferences}
-          onPreferencesChange={handleChartPreferencesChange}
-        />
         <ModelsFilter
-          preferences={chartPreferences}
           currentFilters={dashboardFilters}
           onFilterChange={handleFilterChange}
           onReset={handleResetFilters}
@@ -356,7 +338,6 @@ export function Dashboard() {
           </TooltipContent>
         </Tooltip>
         <ModelsFilter
-          preferences={chartPreferences}
           currentFilters={dashboardFilters}
           onFilterChange={handleFilterChange}
           onReset={handleResetFilters}
@@ -418,9 +399,7 @@ export function Dashboard() {
                   <LazyConsumptionDistributionChart
                     data={modelData}
                     loading={dataLoading}
-                    defaultChartType={
-                      chartPreferences.consumptionDistributionChart
-                    }
+                    defaultChartType='bar'
                     timeGranularity={
                       dashboardFilters.time_granularity ||
                       DEFAULT_TIME_GRANULARITY
@@ -433,7 +412,7 @@ export function Dashboard() {
                   <LazyModelCharts
                     data={modelData}
                     loading={dataLoading}
-                    defaultChartTab={chartPreferences.modelAnalyticsChart}
+                    defaultChartTab='trend'
                     timeGranularity={
                       dashboardFilters.time_granularity ||
                       DEFAULT_TIME_GRANULARITY

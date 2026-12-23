@@ -349,6 +349,8 @@ func SetApiRouter(router *gin.Engine) {
 
 		dataRoute := apiRouter.Group("/data")
 		dataRoute.GET("/", middleware.AdminAuth(), controller.GetAllQuotaDates)
+		dataRoute.GET("/metrics", middleware.AdminAuth(), controller.GetDashboardSummaryMetrics)
+		dataRoute.GET("/metrics/self", middleware.UserAuth(), controller.GetUserDashboardSummaryMetrics)
 		dataRoute.GET("/users", middleware.AdminAuth(), controller.GetQuotaDatesByUser)
 		dataRoute.GET("/keys", middleware.AdminAuth(), controller.GetQuotaDatesByKey)
 		dataRoute.GET("/keys/self", middleware.UserAuth(), controller.GetUserQuotaDatesByKey)

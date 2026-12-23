@@ -293,3 +293,54 @@ func TestGetQuotaDatesByKeyResolvesApikeyNameAndScopesUser(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, emptyRows)
 }
+
+func TestGetDashboardSummaryMetrics(t *testing.T) {
+	truncateTables(t)
+	origLogDB := LOG_DB
+	LOG_DB = DB
+	t.Cleanup(func() {
+		LOG_DB = origLogDB
+	})
+	require.NoError(t, DB.AutoMigrate(&Log{}))
+	require.NoError(t, DB.Exec("DELETE FROM logs").Error)
+
+	day1 := int64(1_700_000_000)
+	day2 := day1 + dashboardSecondsPerDay
+	// Day 1: user 1 (two hours) and user 2 -> 2 active users
+	// Day 2: user 1 -> 1 active user
+	// Over a 2-day window: (2 + 1) / 2 = 1.5 daily active users
+	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "m1", CreatedAt: day1, Count: 2, TokenUsed: 100})
+	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "m1", CreatedAt: day1 + 3600, Count: 1, TokenUsed: 50})
+	seedFlowQuotaData(t, QuotaData{UserID: 2, Username: "bob", ModelName: "m1", CreatedAt: day1, Count: 1, TokenUsed: 80})
+	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "m1", CreatedAt: day2, Count: 1, TokenUsed: 60})
+
+	// Overlapping consume logs around day1+100:
+	// req1: [day1+95, day1+105] (use_time=10)
+	// req2: [day1+98, day1+102] (use_time=4)
+	// req3: [day1+100, day1+101] (use_time=0 -> min 1s)
+	// => peak concurrency = 3 at day1+100; non-consume log is ignored
+	logs := []Log{
+		{UserId: 1, Username: "alice", Type: LogTypeConsume, CreatedAt: day1 + 105, UseTime: 10},
+		{UserId: 2, Username: "bob", Type: LogTypeConsume, CreatedAt: day1 + 102, UseTime: 4},
+		{UserId: 1, Username: "alice", Type: LogTypeConsume, CreatedAt: day1 + 101, UseTime: 0},
+		{UserId: 1, Username: "alice", Type: LogTypeTopup, CreatedAt: day1 + 101, UseTime: 10},
+	}
+	for i := range logs {
+		require.NoError(t, DB.Create(&logs[i]).Error)
+	}
+
+	globalMetrics, err := GetDashboardSummaryMetrics(day1, day2+dashboardSecondsPerDay-1, 0, "")
+	require.NoError(t, err)
+	require.Equal(t, 1.5, globalMetrics.DailyActiveUsers)
+	require.Equal(t, 3, globalMetrics.PeakConcurrency)
+
+	aliceMetrics, err := GetDashboardSummaryMetrics(day1, day2+dashboardSecondsPerDay-1, 0, "alice")
+	require.NoError(t, err)
+	require.Equal(t, 1.0, aliceMetrics.DailyActiveUsers)
+	require.Equal(t, 2, aliceMetrics.PeakConcurrency)
+
+	bobMetrics, err := GetDashboardSummaryMetrics(day1, day2+dashboardSecondsPerDay-1, 2, "")
+	require.NoError(t, err)
+	require.Equal(t, 0.5, bobMetrics.DailyActiveUsers)
+	require.Equal(t, 1, bobMetrics.PeakConcurrency)
+}

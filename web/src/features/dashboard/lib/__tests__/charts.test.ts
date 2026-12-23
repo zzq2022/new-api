@@ -23,6 +23,7 @@ import {
   normalizeDashboardFilters,
   resolveDashboardTimeRange,
 } from '@/features/dashboard/lib/filters'
+import { calculateDashboardStats } from '@/features/dashboard/lib/stats'
 import type { KeyQuotaDataItem, QuotaDataItem } from '@/features/dashboard/types'
 import { formatDate, type TimeGranularity } from '@/lib/time'
 
@@ -366,15 +367,10 @@ describe('API key analytics chart aggregation', () => {
 })
 
 describe('shared dashboard time range filters', () => {
-  test('resolves preset ranges dynamically to current clock without freezing timestamps', () => {
-    const filters = buildDefaultDashboardFilters({
-      consumptionDistributionChart: 'bar',
-      modelAnalyticsChart: 'trend',
-      defaultTimeRangeDays: 7,
-      defaultTimeGranularity: 'day',
-    })
+  test('defaults to 30 days with daily granularity and resolves dynamically without freezing timestamps', () => {
+    const filters = buildDefaultDashboardFilters()
     expect(filters).toEqual({
-      selected_range: 7,
+      selected_range: 30,
       start_timestamp: undefined,
       end_timestamp: undefined,
       time_granularity: 'day',
@@ -383,15 +379,15 @@ describe('shared dashboard time range filters', () => {
 
     vi.useFakeTimers()
     try {
-      vi.setSystemTime(new Date('2026-12-04T10:00:00Z'))
+      vi.setSystemTime(new Date('2026-12-31T10:00:00Z'))
       const first = resolveDashboardTimeRange(filters)
       expect(first).toEqual({
-        start_timestamp: Math.floor(new Date('2026-11-27T10:00:00Z').getTime() / 1000),
-        end_timestamp: Math.floor(new Date('2026-12-04T10:00:00Z').getTime() / 1000),
+        start_timestamp: Math.floor(new Date('2026-12-01T10:00:00Z').getTime() / 1000),
+        end_timestamp: Math.floor(new Date('2026-12-31T10:00:00Z').getTime() / 1000),
         invalidRange: false,
       })
 
-      vi.setSystemTime(new Date('2026-12-04T10:05:00Z'))
+      vi.setSystemTime(new Date('2026-12-31T10:05:00Z'))
       const second = resolveDashboardTimeRange(filters)
       expect(second.end_timestamp - first.end_timestamp).toBe(300)
     } finally {
@@ -417,5 +413,25 @@ describe('shared dashboard time range filters', () => {
       username: 'zzq02',
     })
     expect(resolveDashboardTimeRange(normalized).invalidRange).toBe(true)
+  })
+})
+
+describe('calculateDashboardStats', () => {
+  test('computes daily avg tokens (10K), peak daily tokens (10K), and daily avg requests', () => {
+    const day1 = Math.floor(new Date('2026-12-10T02:00:00Z').getTime() / 1000)
+    const day2 = Math.floor(new Date('2026-12-11T04:00:00Z').getTime() / 1000)
+    const rows: QuotaDataItem[] = [
+      { created_at: day1, count: 10, token_used: 15_000, quota: 100 },
+      { created_at: day1 + 3600, count: 5, token_used: 25_000, quota: 200 },
+      { created_at: day2, count: 9, token_used: 20_000, quota: 150 },
+    ]
+
+    // 2-day window: total tokens = 60,000 (6.0 * 10K) -> daily avg = 3.0; peak day = 40,000 (4.0 * 10K); daily avg count = 12
+    const stats = calculateDashboardStats(rows, 2 * 24 * 60 * 60)
+    expect(stats.totalCount).toBe(24)
+    expect(stats.totalTokens).toBe(60_000)
+    expect(stats.dailyAvgTokensWan).toBe(3)
+    expect(stats.peakDayTokensWan).toBe(4)
+    expect(stats.dailyAvgCount).toBe(12)
   })
 })

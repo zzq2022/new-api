@@ -28,6 +28,7 @@ import { useSidebarConfig } from '@/hooks/use-sidebar-config'
 
 import { UserInfoDialog } from './components/dialogs/user-info-dialog'
 import {
+  type LogsDisplayMode,
   type LogsViewScope,
   UsageLogsProvider,
   useLogsViewScope,
@@ -70,6 +71,8 @@ function UsageLogsContent() {
     affinityTarget,
     affinityDialogOpen,
     setAffinityDialogOpen,
+    displayMode,
+    setDisplayMode,
   } = useUsageLogsContext()
   const { canManageScope, viewScope, setViewScope } = useLogsViewScope()
   const tabNavGroups = useMemo<NavGroup[]>(
@@ -117,6 +120,15 @@ function UsageLogsContent() {
     [setViewScope]
   )
 
+  const handleDisplayModeChange = useCallback(
+    (mode: string) => {
+      if (mode === 'turns' || mode === 'raw') {
+        setDisplayMode(mode as LogsDisplayMode)
+      }
+    },
+    [setDisplayMode]
+  )
+
   const pageMeta =
     activeCategory === 'common' ? SECTION_META.common : SECTION_META.task
   const showTaskSwitcher =
@@ -129,14 +141,26 @@ function UsageLogsContent() {
           {t(pageMeta.titleKey)}
         </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
-          {canManageScope && (
-            <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
-              <TabsList>
-                <TabsTrigger value='all'>{t('All')}</TabsTrigger>
-                <TabsTrigger value='self'>{t('Only Mine')}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          )}
+          <div className='flex flex-wrap items-center gap-2'>
+            {activeCategory === 'common' && (
+              <Tabs value={displayMode} onValueChange={handleDisplayModeChange}>
+                <TabsList>
+                  <TabsTrigger value='turns'>
+                    {t('Conversation Turns')}
+                  </TabsTrigger>
+                  <TabsTrigger value='raw'>{t('API Calls')}</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
+            {canManageScope && (
+              <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
+                <TabsList>
+                  <TabsTrigger value='all'>{t('All')}</TabsTrigger>
+                  <TabsTrigger value='self'>{t('Only Mine')}</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
+          </div>
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
           <div className='flex h-full min-h-0 flex-col gap-4'>
@@ -170,14 +194,14 @@ function UsageLogsContent() {
         target={
           affinityTarget
             ? {
-                rule_name: affinityTarget.rule_name || '',
-                using_group:
-                  affinityTarget.using_group ||
-                  affinityTarget.selected_group ||
-                  '',
-                key_hint: affinityTarget.key_hint || '',
-                key_fp: affinityTarget.key_fp || '',
-              }
+              rule_name: affinityTarget.rule_name || '',
+              using_group:
+                affinityTarget.using_group ||
+                affinityTarget.selected_group ||
+                '',
+              key_hint: affinityTarget.key_hint || '',
+              key_fp: affinityTarget.key_fp || '',
+            }
             : null
         }
       />

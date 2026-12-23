@@ -42,6 +42,7 @@ import {
   LOG_TYPE_ALL_VALUE,
   LOG_TYPE_ENUM,
 } from '../constants'
+import type { UsageLog } from '../data/schema'
 import { shouldShowBillingSource } from '../lib/billing-source'
 import { useColumnsByCategory } from '../lib/columns'
 import { parseLogOther } from '../lib/format'
@@ -49,8 +50,13 @@ import { fetchLogsByCategory } from '../lib/utils'
 import type { LogCategory } from '../types'
 import { CommonLogsFilterBar } from './common-logs-filter-bar'
 import { TaskLogsFilterBar } from './task-logs-filter-bar'
+import { TurnGroupedLogsView } from './turn-grouped-logs-view'
 import { UsageLogsMobileList } from './usage-logs-mobile-card'
-import { useLogsViewScope, type LogsViewAccess } from './usage-logs-provider'
+import {
+  useLogsViewScope,
+  useUsageLogsContext,
+  type LogsViewAccess,
+} from './usage-logs-provider'
 
 const route = getRouteApi('/_authenticated/usage-logs/$section')
 
@@ -95,6 +101,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     isRootView: isRoot,
     viewAccess,
   } = useLogsViewScope()
+  const { displayMode } = useUsageLogsContext()
   const isMobile = useMediaQuery('(max-width: 640px)')
   const searchParams = route.useSearch()
   const userId = useAuthStore((state) => state.auth.user?.id)
@@ -145,17 +152,17 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
       { columnId: 'group', searchKey: 'group', type: 'string' as const },
       ...(isAdmin
         ? [
-            {
-              columnId: 'channel',
-              searchKey: 'channel',
-              type: 'string' as const,
-            },
-            {
-              columnId: 'username',
-              searchKey: 'username',
-              type: 'string' as const,
-            },
-          ]
+          {
+            columnId: 'channel',
+            searchKey: 'channel',
+            type: 'string' as const,
+          },
+          {
+            columnId: 'username',
+            searchKey: 'username',
+            type: 'string' as const,
+          },
+        ]
         : []),
     ],
   })
@@ -226,6 +233,20 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   })
 
   const isCommon = logCategory === 'common'
+
+  if (isCommon && displayMode === 'turns') {
+    return (
+      <TurnGroupedLogsView
+        table={table}
+        logs={logs as UsageLog[]}
+        isLoading={isLoadingData}
+        isFetching={isFetching}
+        isAdmin={isAdmin}
+        isRoot={isRoot}
+        compactPagination={isMobile}
+      />
+    )
+  }
 
   return (
     <DataTablePage

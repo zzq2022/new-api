@@ -274,6 +274,16 @@ export const channelFormSchema = z
     responses_websocket_enabled: z.boolean().optional(),
     system_prompt: z.string().optional(),
     system_prompt_override: z.boolean().optional(),
+    // Optional deployment ledger metadata (stored under setting.deploy_meta)
+    deploy_network_env: z.string().optional(),
+    deploy_server_order: z.string().optional(),
+    deploy_region: z.string().optional(),
+    deploy_gpu_cards: z.string().optional(),
+    deploy_real_model_name: z.string().optional(),
+    deploy_relation: z.string().optional(),
+    deploy_max_total_tokens: z.string().optional(),
+    deploy_max_input_tokens: z.string().optional(),
+    deploy_model_path: z.string().optional(),
     // Type-specific settings (stored in settings JSON)
     is_enterprise_account: z.boolean().optional(), // OpenRouter specific
     vertex_key_type: z.enum(['json', 'api_key']).optional(), // Vertex AI specific
@@ -468,6 +478,15 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   responses_websocket_enabled: false,
   system_prompt: '',
   system_prompt_override: false,
+  deploy_network_env: '',
+  deploy_server_order: '',
+  deploy_region: '',
+  deploy_gpu_cards: '',
+  deploy_real_model_name: '',
+  deploy_relation: '',
+  deploy_max_total_tokens: '',
+  deploy_max_input_tokens: '',
+  deploy_model_path: '',
   // Type-specific settings
   is_enterprise_account: false,
   vertex_key_type: 'json',
@@ -515,7 +534,18 @@ export function transformChannelToFormDefaults(
     responses_websocket_enabled: false,
     system_prompt: '',
     system_prompt_override: false,
+    deploy_network_env: '',
+    deploy_server_order: '',
+    deploy_region: '',
+    deploy_gpu_cards: '',
+    deploy_real_model_name: '',
+    deploy_relation: '',
+    deploy_max_total_tokens: '',
+    deploy_max_input_tokens: '',
+    deploy_model_path: '',
   }
+
+  let deployMeta: Record<string, unknown> | null = null
 
   if (channel.setting) {
     try {
@@ -524,7 +554,11 @@ export function transformChannelToFormDefaults(
       const shards = normalizeHttp2ConnectionShards(
         parsed.http2_connection_shards
       )
+      if (parsed.deploy_meta && typeof parsed.deploy_meta === 'object') {
+        deployMeta = parsed.deploy_meta as Record<string, unknown>
+      }
       extraSettings = {
+        ...extraSettings,
         task_plugin_key: parsed.task_plugin_key || '',
         task_extend_plugin_keys: readTaskExtendPluginKeys(channel.type, parsed),
         force_format: parsed.force_format || false,
@@ -543,6 +577,49 @@ export function transformChannelToFormDefaults(
       // eslint-disable-next-line no-console
       console.error('Failed to parse channel setting:', error)
     }
+  }
+
+  if (!deployMeta && channel.other_info) {
+    try {
+      const parsedOtherInfo = JSON.parse(channel.other_info)
+      if (
+        parsedOtherInfo?.deploy_meta &&
+        typeof parsedOtherInfo.deploy_meta === 'object'
+      ) {
+        deployMeta = parsedOtherInfo.deploy_meta as Record<string, unknown>
+      }
+    } catch {
+      // Ignore malformed other_info JSON
+    }
+  }
+
+  if (deployMeta) {
+    extraSettings.deploy_network_env =
+      typeof deployMeta.network_env === 'string' ? deployMeta.network_env : ''
+    extraSettings.deploy_server_order =
+      typeof deployMeta.server_order === 'string' ? deployMeta.server_order : ''
+    extraSettings.deploy_region =
+      typeof deployMeta.region === 'string' ? deployMeta.region : ''
+    extraSettings.deploy_gpu_cards =
+      typeof deployMeta.gpu_cards === 'string' ? deployMeta.gpu_cards : ''
+    extraSettings.deploy_real_model_name =
+      typeof deployMeta.real_model_name === 'string'
+        ? deployMeta.real_model_name
+        : ''
+    extraSettings.deploy_relation =
+      typeof deployMeta.deploy_relation === 'string'
+        ? deployMeta.deploy_relation
+        : ''
+    extraSettings.deploy_max_total_tokens =
+      typeof deployMeta.max_total_tokens === 'string'
+        ? deployMeta.max_total_tokens
+        : ''
+    extraSettings.deploy_max_input_tokens =
+      typeof deployMeta.max_input_tokens === 'string'
+        ? deployMeta.max_input_tokens
+        : ''
+    extraSettings.deploy_model_path =
+      typeof deployMeta.model_path === 'string' ? deployMeta.model_path : ''
   }
 
   // Parse type-specific settings from settings field
@@ -692,6 +769,27 @@ export function buildSettingJSON(formData: ChannelFormValues): string {
   }
   if (formData.tls_insecure_skip_verify === true) {
     settingObj.tls_insecure_skip_verify = true
+  }
+
+  const deployMetaEntries: Array<[string, string]> = [
+    ['network_env', formData.deploy_network_env?.trim() || ''],
+    ['server_order', formData.deploy_server_order?.trim() || ''],
+    ['region', formData.deploy_region?.trim() || ''],
+    ['gpu_cards', formData.deploy_gpu_cards?.trim() || ''],
+    ['real_model_name', formData.deploy_real_model_name?.trim() || ''],
+    ['deploy_relation', formData.deploy_relation?.trim() || ''],
+    ['max_total_tokens', formData.deploy_max_total_tokens?.trim() || ''],
+    ['max_input_tokens', formData.deploy_max_input_tokens?.trim() || ''],
+    ['model_path', formData.deploy_model_path?.trim() || ''],
+  ]
+  const deployMeta: Record<string, string> = {}
+  for (const [key, value] of deployMetaEntries) {
+    if (value) {
+      deployMeta[key] = value
+    }
+  }
+  if (Object.keys(deployMeta).length > 0) {
+    settingObj.deploy_meta = deployMeta
   }
 
   return JSON.stringify(settingObj)

@@ -2056,6 +2056,162 @@ export function ChannelMutateDrawer({
     </div>
   )
 
+  const deployLedgerFields = (
+    <div
+      role='group'
+      aria-label={t('Deployment Ledger')}
+      className='border-border/60 flex flex-col gap-4 rounded-lg border p-4 transition-colors'
+    >
+      <div className='space-y-1'>
+        <SubHeading
+          title={t('Deployment Ledger')}
+          icon={<Server className='h-3.5 w-3.5' />}
+          iconTone='chart-1'
+        />
+        <p className='text-muted-foreground text-xs'>
+          {t(
+            'Optional metadata used when exporting the deployment ledger Excel.'
+          )}
+        </p>
+      </div>
+      <div className='grid gap-4 sm:grid-cols-3'>
+        <FormField
+          control={form.control}
+          name='deploy_network_env'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('Network Environment')}</FormLabel>
+              <FormControl>
+                <Input
+                  placeholder={t('e.g. Production / Office Network')}
+                  {...field}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name='deploy_server_order'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('Server Sequence')}</FormLabel>
+              <FormControl>
+                <Input placeholder={t('e.g. Server #1')} {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name='deploy_region'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('Region')}</FormLabel>
+              <FormControl>
+                <Input placeholder={t('e.g. Shanghai / Intranet')} {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name='deploy_gpu_cards'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('GPU Card IDs')}</FormLabel>
+              <FormControl>
+                <Input placeholder={t('e.g. [0, 1, 2, 3]')} {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name='deploy_max_total_tokens'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('Max Total Tokens')}</FormLabel>
+              <FormControl>
+                <Input placeholder={t('e.g. 131072')} {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name='deploy_max_input_tokens'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('Max Input Tokens')}</FormLabel>
+              <FormControl>
+                <Input placeholder={t('e.g. 102400')} {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      </div>
+      <div className='grid gap-4 sm:grid-cols-2'>
+        <FormField
+          control={form.control}
+          name='deploy_real_model_name'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('Actual Model Name')}</FormLabel>
+              <FormControl>
+                <Input
+                  placeholder={t('e.g. DeepSeek-V4-Flash-0731-w8a8')}
+                  {...field}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name='deploy_model_path'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('Model Storage Path')}</FormLabel>
+              <FormControl>
+                <Input
+                  placeholder={t('e.g. /tpdata/models/DeepSeek-V4-Flash')}
+                  {...field}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      </div>
+      <FormField
+        control={form.control}
+        name='deploy_relation'
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>{t('Deployment Relation')}</FormLabel>
+            <FormControl>
+              <Input
+                placeholder={t(
+                  'e.g. Single-node multi-GPU deployment of 1 model'
+                )}
+                {...field}
+              />
+            </FormControl>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+    </div>
+  )
+
   const httpProtocolFields = (
     <FormField
       control={form.control}
@@ -4794,6 +4950,7 @@ export function ChannelMutateDrawer({
             </div>
             {upstreamModelDetectionFields}
             {notesFields}
+            {deployLedgerFields}
           </>
         }
       />

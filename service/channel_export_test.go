@@ -33,6 +33,7 @@ func TestBuildChannelsExcelGeneratesTwoSheetsWithScriptsAndHyperlinks(t *testing
 			Models:  "bge-reranker-v2-m3",
 			Group:   "vip",
 			BaseURL: strPtr("http://192.168.0.52:33313"),
+			Setting: strPtr(`{"deploy_meta":{"network_env":"办公网","server_order":"第四台","region":"内网","gpu_cards":"[2]","real_model_name":"bge-reranker-v2-m3","deploy_relation":"单机单卡部署1个重排序模型","max_total_tokens":"8192","max_input_tokens":"8192","model_path":"/tpdata/models/bge-reranker-v2-m3"}}`),
 		},
 		{
 			Id:      3,
@@ -74,6 +75,15 @@ func TestBuildChannelsExcelGeneratesTwoSheetsWithScriptsAndHyperlinks(t *testing
 	assert.Equal(t, "DeepSeek-V4-Flash-0731-w8a8", ledgerRows[1][7])
 	assert.Equal(t, "192.168.0.200:1025", ledgerRows[1][9])
 	assert.Equal(t, "sk-test-key-1234", ledgerRows[1][13])
+
+	// Row 2: bge-reranker-v2-m3 reads deploy_meta from channel.Setting
+	assert.Equal(t, "办公网", ledgerRows[2][0])
+	assert.Equal(t, "第四台", ledgerRows[2][1])
+	assert.Equal(t, "内网", ledgerRows[2][2])
+	assert.Equal(t, "[2]", ledgerRows[2][4])
+	assert.Equal(t, "单机单卡部署1个重排序模型", ledgerRows[2][8])
+	assert.Equal(t, "8192", ledgerRows[2][10])
+	assert.Equal(t, "/tpdata/models/bge-reranker-v2-m3", ledgerRows[2][15])
 
 	hasLink, target, err := workbook.GetCellHyperLink(ChannelExportSheetLedger, "O2")
 	require.NoError(t, err)

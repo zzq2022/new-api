@@ -23,7 +23,7 @@ const (
 )
 
 // ChannelDeployMeta holds optional infrastructure/deployment metadata stored
-// under channels.other_info["deploy_meta"].
+// under channels.setting["deploy_meta"] (or legacy channels.other_info["deploy_meta"]).
 type ChannelDeployMeta struct {
 	NetworkEnv      string `json:"network_env,omitempty"`
 	ServerOrder     string `json:"server_order,omitempty"`
@@ -86,25 +86,42 @@ func detectModelScriptKind(modelName string) modelScriptKind {
 	}
 }
 
-func extractChannelDeployMeta(channel *model.Channel) ChannelDeployMeta {
+func parseDeployMetaFromJSON(raw string) (ChannelDeployMeta, bool) {
 	var meta ChannelDeployMeta
-	if channel == nil || strings.TrimSpace(channel.OtherInfo) == "" {
-		return meta
+	if strings.TrimSpace(raw) == "" {
+		return meta, false
 	}
 	var root map[string]any
-	if err := common.UnmarshalJsonStr(channel.OtherInfo, &root); err != nil {
-		return meta
+	if err := common.UnmarshalJsonStr(raw, &root); err != nil {
+		return meta, false
 	}
 	rawMeta, ok := root["deploy_meta"]
 	if !ok || rawMeta == nil {
-		return meta
+		return meta, false
 	}
 	encoded, err := common.Marshal(rawMeta)
 	if err != nil {
+		return meta, false
+	}
+	if err := common.Unmarshal(encoded, &meta); err != nil {
+		return meta, false
+	}
+	return meta, true
+}
+
+func extractChannelDeployMeta(channel *model.Channel) ChannelDeployMeta {
+	if channel == nil {
+		return ChannelDeployMeta{}
+	}
+	if channel.Setting != nil {
+		if meta, ok := parseDeployMetaFromJSON(*channel.Setting); ok {
+			return meta
+		}
+	}
+	if meta, ok := parseDeployMetaFromJSON(channel.OtherInfo); ok {
 		return meta
 	}
-	_ = common.Unmarshal(encoded, &meta)
-	return meta
+	return ChannelDeployMeta{}
 }
 
 func extractModelMapping(channel *model.Channel) map[string]string {

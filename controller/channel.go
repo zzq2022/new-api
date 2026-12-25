@@ -2324,3 +2324,55 @@ func OllamaVersion(c *gin.Context) {
 		},
 	})
 }
+
+func ExportChannelsExcel(c *gin.Context) {
+	group := strings.TrimSpace(c.Query("group"))
+	if strings.EqualFold(group, "all") {
+		group = ""
+	}
+	enabledOnly := c.Query("enabled_only") == "true" || c.Query("enabled_only") == "1"
+	gatewayURL := strings.TrimSpace(c.Query("gateway_url"))
+	if gatewayURL == "" && c.Request != nil && c.Request.Host != "" {
+		scheme := "http"
+		if c.Request.TLS != nil || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https") {
+			scheme = "https"
+		}
+		gatewayURL = scheme + "://" + c.Request.Host
+	}
+
+	apiKey := ""
+	if rawTokenID := strings.TrimSpace(c.Query("token_id")); rawTokenID != "" && rawTokenID != "0" {
+		tokenID, err := strconv.Atoi(rawTokenID)
+		if err != nil || tokenID <= 0 {
+			common.ApiErrorMsg(c, "invalid token_id")
+			return
+		}
+		token, err := model.GetTokenByIds(tokenID, c.GetInt("id"))
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		apiKey = "sk-" + token.GetFullKey()
+	}
+
+	channels, err := model.GetAllChannels(0, 0, true, true)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	filtered := service.FilterChannelsForExport(channels, group, enabledOnly)
+
+	buf, err := service.BuildChannelsExcel(filtered, service.ChannelExportOptions{
+		GatewayURL: gatewayURL,
+		APIKey:     apiKey,
+	})
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+
+	filename := fmt.Sprintf("model-channels-%s.xlsx", time.Now().Format("20060102"))
+	c.Header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf.Bytes())
+}

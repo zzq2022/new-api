@@ -720,3 +720,48 @@ export async function getPrefillGroups(
   const res = await api.get('/api/prefill_group', { params: { type } })
   return res.data
 }
+
+export interface ExportChannelsExcelParams {
+  group?: string
+  enabledOnly?: boolean
+  gatewayUrl?: string
+  tokenId?: number
+}
+
+export async function exportChannelsExcel(
+  params: ExportChannelsExcelParams = {}
+): Promise<void> {
+  const queryParams: Record<string, string> = {}
+  if (params.group && params.group !== 'all') {
+    queryParams.group = params.group
+  }
+  if (params.enabledOnly) {
+    queryParams.enabled_only = 'true'
+  }
+  if (params.gatewayUrl?.trim()) {
+    queryParams.gateway_url = params.gatewayUrl.trim()
+  }
+  if (params.tokenId && params.tokenId > 0) {
+    queryParams.token_id = String(params.tokenId)
+  }
+
+  const response = await api.get<Blob>('/api/channel/export', {
+    params: queryParams,
+    responseType: 'blob',
+    skipBusinessError: true,
+    skipErrorHandler: true,
+  })
+
+  const disposition = String(response.headers?.['content-disposition'] ?? '')
+  const filenameMatch = /filename="?([^";\n]+)"?/i.exec(disposition)
+  const filename = filenameMatch?.[1] || 'model-channels.xlsx'
+
+  const blobUrl = URL.createObjectURL(response.data)
+  const link = document.createElement('a')
+  link.href = blobUrl
+  link.download = filename
+  document.body.append(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(blobUrl)
+}

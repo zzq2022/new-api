@@ -29,6 +29,7 @@ import {
   ListChecks,
   RefreshCw,
   ArrowUpFromLine,
+  Download,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -68,6 +69,7 @@ import {
 import type { ChannelSortBy } from '../types'
 import { ChannelSortControl } from './channel-priority-controls'
 import { useChannels } from './channels-provider'
+import { ExportChannelsDialog } from './dialogs/export-channels-dialog'
 
 const route = getRouteApi('/_authenticated/channels/')
 
@@ -89,6 +91,7 @@ export function ChannelsPrimaryButtons() {
   const queryClient = useQueryClient()
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [showConsistencyDialog, setShowConsistencyDialog] = useState(false)
+  const [showExportDialog, setShowExportDialog] = useState(false)
   const [isRepairingConsistency, setIsRepairingConsistency] = useState(false)
   const currentUser = useAuthStore((s) => s.auth.user)
   const canEditSensitive = hasPermission(
@@ -156,6 +159,16 @@ export function ChannelsPrimaryButtons() {
             })
           }}
         />
+
+        {/* Export Excel */}
+        <Button
+          variant='outline'
+          onClick={() => setShowExportDialog(true)}
+          aria-label={t('Export Excel')}
+        >
+          <Download className='h-4 w-4' aria-hidden='true' />
+          <span className='max-sm:hidden'>{t('Export Excel')}</span>
+        </Button>
 
         {/* Create Channel */}
         <Tooltip>
@@ -287,6 +300,11 @@ export function ChannelsPrimaryButtons() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <ExportChannelsDialog
+        open={showExportDialog}
+        onOpenChange={setShowExportDialog}
+      />
 
       <ConfirmDialog
         open={showDeleteDialog}

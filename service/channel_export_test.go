@@ -1,0 +1,96 @@
+package service
+
+import (
+	"bytes"
+	"testing"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/model"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/xuri/excelize/v2"
+)
+
+func strPtr(s string) *string { return &s }
+
+func TestBuildChannelsExcelGeneratesTwoSheetsWithScriptsAndHyperlinks(t *testing.T) {
+	channels := []*model.Channel{
+		{
+			Id:           1,
+			Name:         "deepseek_v4_flash_chat",
+			Status:       common.ChannelStatusEnabled,
+			Models:       "deepseek_v4_flash_chat",
+			Group:        "vip",
+			BaseURL:      strPtr("http://192.168.0.200:1025"),
+			ModelMapping: strPtr(`{"deepseek_v4_flash_chat":"deepseek_v4_flash"}`),
+			Remark:       strPtr("用于对话系统"),
+			OtherInfo:    `{"deploy_meta":{"network_env":"生产","server_order":"第一台","region":"上海紫港","gpu_cards":"[0,1,2,3,4,5,6,7]","real_model_name":"DeepSeek-V4-Flash-0731-w8a8","max_total_tokens":"681984","max_input_tokens":"681984","model_path":"/tpdata/models/DeepSeek-V4-Flash"}}`,
+		},
+		{
+			Id:      2,
+			Name:    "bge-reranker-v2-m3",
+			Status:  common.ChannelStatusEnabled,
+			Models:  "bge-reranker-v2-m3",
+			Group:   "vip",
+			BaseURL: strPtr("http://192.168.0.52:33313"),
+		},
+		{
+			Id:      3,
+			Name:    "qwen3-asr_1.7b",
+			Status:  common.ChannelStatusManuallyDisabled,
+			Models:  "qwen3-asr_1.7b",
+			Group:   "default",
+			BaseURL: strPtr("http://192.168.0.51:33312"),
+		},
+	}
+
+	filtered := FilterChannelsForExport(channels, "vip", true)
+	require.Len(t, filtered, 2)
+
+	buf, err := BuildChannelsExcel(filtered, ChannelExportOptions{
+		GatewayURL: "http://192.168.0.228:5175",
+		APIKey:     "sk-test-key-1234",
+	})
+	require.NoError(t, err)
+	require.Greater(t, buf.Len(), 0)
+
+	workbook, err := excelize.OpenReader(bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+	defer func() { _ = workbook.Close() }()
+
+	assert.Equal(t, []string{ChannelExportSheetLedger, ChannelExportSheetScripts}, workbook.GetSheetList())
+
+	ledgerRows, err := workbook.GetRows(ChannelExportSheetLedger)
+	require.NoError(t, err)
+	require.Len(t, ledgerRows, 3) // 1 header + 2 data rows
+	assert.Len(t, ledgerRows[0], 17)
+
+	// Row 1: deepseek_v4_flash_chat with deploy_meta
+	assert.Equal(t, "生产", ledgerRows[1][0])
+	assert.Equal(t, "第一台", ledgerRows[1][1])
+	assert.Equal(t, "192.168.0.200", ledgerRows[1][3])
+	assert.Equal(t, "deepseek_v4_flash_chat", ledgerRows[1][5])
+	assert.Equal(t, exportStatusEnabledText, ledgerRows[1][6])
+	assert.Equal(t, "DeepSeek-V4-Flash-0731-w8a8", ledgerRows[1][7])
+	assert.Equal(t, "192.168.0.200:1025", ledgerRows[1][9])
+	assert.Equal(t, "sk-test-key-1234", ledgerRows[1][13])
+
+	hasLink, target, err := workbook.GetCellHyperLink(ChannelExportSheetLedger, "O2")
+	require.NoError(t, err)
+	assert.True(t, hasLink)
+	assert.Equal(t, "'模型测试脚本'!A2", target)
+
+	scriptRows, err := workbook.GetRows(ChannelExportSheetScripts)
+	require.NoError(t, err)
+	require.Len(t, scriptRows, 3)
+	assert.Len(t, scriptRows[0], 6)
+	// Chat model gateway curl uses /modelgw/v1/chat/completions and direct curl uses mapped name
+	assert.Contains(t, scriptRows[1][4], "/modelgw/v1/chat/completions")
+	assert.Contains(t, scriptRows[1][4], "sk-test-key-1234")
+	assert.Contains(t, scriptRows[1][5], "http://192.168.0.200:1025/v1/chat/completions")
+	assert.Contains(t, scriptRows[1][5], `"model":"deepseek_v4_flash"`)
+	// Rerank model uses /v1/rerank
+	assert.Contains(t, scriptRows[2][4], "/modelgw/v1/rerank")
+	assert.Contains(t, scriptRows[2][5], "http://192.168.0.52:33313/v1/rerank")
+}
+

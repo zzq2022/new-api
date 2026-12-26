@@ -13,8 +13,7 @@ import (
 )
 
 const (
-	ChannelExportSheetLedger  = "模型部署台账"
-	ChannelExportSheetScripts = "模型测试脚本"
+	ChannelExportSheetLedger = "模型部署台账"
 
 	defaultExportPlaceholderKey = "sk-<YOUR_API_KEY>"
 	defaultExportEmptyCell      = "/"
@@ -70,6 +69,7 @@ const (
 	modelScriptKindEmbedding
 	modelScriptKindRerank
 	modelScriptKindASR
+	modelScriptKindSystemOne
 )
 
 func detectModelScriptKind(modelName string) modelScriptKind {
@@ -81,6 +81,8 @@ func detectModelScriptKind(modelName string) modelScriptKind {
 		return modelScriptKindEmbedding
 	case strings.Contains(lower, "asr") || strings.Contains(lower, "whisper"):
 		return modelScriptKindASR
+	case lower == "laya" || strings.Contains(lower, "laya"):
+		return modelScriptKindSystemOne
 	default:
 		return modelScriptKindChat
 	}
@@ -189,8 +191,13 @@ func buildGatewayCurl(gatewayURL string, apiKey string, modelName string) string
 		)
 	case modelScriptKindASR:
 		return fmt.Sprintf(
-			"curl -sS %s/v1/audio/transcriptions \\\n  -H \"Authorization: Bearer %s\" \\\n  -F \"model=%s\" \\\n  -F \"file=@test.wav\"",
+			"curl -sS %s/v1/chat/completions \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer %s\" \\\n  -d '{\"model\":\"%s\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"audio_url\",\"audio_url\":{\"url\":\"https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-ASR-Repo/asr_en.wav\"}}]}]}'",
 			base, key, modelName,
+		)
+	case modelScriptKindSystemOne:
+		return fmt.Sprintf(
+			"curl -sS %s/v1/systemone \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer %s\" \\\n  -d '{\"state\":{\"document\":\"同一笔订单被扣了两次款，请退还重复扣除的金额。\"},\"questions\":{\"refund_requested\":{\"type\":\"noul\",\"instructions\":\"客户是否明确要求退款？\"}}}'",
+			base, key,
 		)
 	default:
 		return fmt.Sprintf(
@@ -222,8 +229,13 @@ func buildDirectCurl(baseURL string, deployedModelName string) string {
 		)
 	case modelScriptKindASR:
 		return fmt.Sprintf(
-			"curl -sS %s/v1/audio/transcriptions \\\n  -F \"model=%s\" \\\n  -F \"file=@test.wav\"",
+			"curl -sS %s/v1/chat/completions \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"model\":\"%s\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"audio_url\",\"audio_url\":{\"url\":\"https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-ASR-Repo/asr_en.wav\"}}]}]}'",
 			base, deployedModelName,
+		)
+	case modelScriptKindSystemOne:
+		return fmt.Sprintf(
+			"curl -sS %s/v1/systemone \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"state\":{\"document\":\"同一笔订单被扣了两次款，请退还重复扣除的金额。\"},\"questions\":{\"refund_requested\":{\"type\":\"noul\",\"instructions\":\"客户是否明确要求退款？\"}}}'",
+			base,
 		)
 	default:
 		return fmt.Sprintf(
@@ -333,9 +345,6 @@ func BuildChannelsExcel(channels []*model.Channel, opts ChannelExportOptions) (*
 	if err := f.SetSheetName(defaultSheet, ChannelExportSheetLedger); err != nil {
 		return nil, err
 	}
-	if _, err := f.NewSheet(ChannelExportSheetScripts); err != nil {
-		return nil, err
-	}
 
 	border := []excelize.Border{
 		{Type: "left", Color: "D9D9D9", Style: 1},
@@ -385,8 +394,8 @@ func BuildChannelsExcel(channels []*model.Channel, opts ChannelExportOptions) (*
 	if err != nil {
 		return nil, err
 	}
-	linkStyle, err := f.NewStyle(&excelize.Style{
-		Font:      &excelize.Font{Color: "0563C1", Underline: "single"},
+	gatewayScriptStyle, err := f.NewStyle(&excelize.Style{
+		Fill:      excelize.Fill{Type: "pattern", Color: []string{"FCE4D6"}, Pattern: 1},
 		Alignment: &excelize.Alignment{Vertical: "center", WrapText: true},
 		Border:    border,
 	})
@@ -396,14 +405,11 @@ func BuildChannelsExcel(channels []*model.Channel, opts ChannelExportOptions) (*
 
 	ledgerHeaders := []string{
 		"网络环境", "序号", "区域", "IP地址", "占用卡编号",
-		"模型调用名称", "模型启用状态", "模型真实名称", "模型部署关系",
+		"模型调用名称", "模型实际部署名称", "模型启用状态", "模型真实名称", "模型部署关系",
 		"模型实际的ip和端口号", "最大token总数", "最大输入token数",
-		"网关地址", "模型调用时api-key", "模型接口测试脚本",
-		"模型实际存放地址", "备注",
-	}
-	scriptHeaders := []string{
-		"网络环境", "模型名称", "启用状态", "秘钥（api-key）",
+		"网关地址", "模型调用时api-key",
 		"网关测试脚本（通过令牌调用模型）", "宿主机模型测试脚本（直连模型服务）",
+		"模型实际存放地址", "备注",
 	}
 
 	for colIdx, title := range ledgerHeaders {
@@ -413,54 +419,7 @@ func BuildChannelsExcel(channels []*model.Channel, opts ChannelExportOptions) (*
 	}
 	_ = f.SetRowHeight(ChannelExportSheetLedger, 1, 28)
 
-	for colIdx, title := range scriptHeaders {
-		cell, _ := excelize.CoordinatesToCellName(colIdx+1, 1)
-		_ = f.SetCellValue(ChannelExportSheetScripts, cell, title)
-		_ = f.SetCellStyle(ChannelExportSheetScripts, cell, cell, headerStyle)
-	}
-	_ = f.SetRowHeight(ChannelExportSheetScripts, 1, 28)
-
 	rows := buildExportRows(channels, opts)
-	// Map modelName -> first row number on Sheet 2 for hyperlink jump
-	scriptRowByModel := make(map[string]int, len(rows))
-	for i, row := range rows {
-		sheetRow := i + 2
-		if _, exists := scriptRowByModel[row.modelName]; !exists {
-			scriptRowByModel[row.modelName] = sheetRow
-		}
-
-		statusText := exportStatusDisabledText
-		statusStyle := disabledStyle
-		if row.enabled {
-			statusText = exportStatusEnabledText
-			statusStyle = enabledStyle
-		}
-
-		// Populate Sheet 2 (Model Test Scripts)
-		scriptVals := []any{
-			row.networkEnv,
-			row.modelName,
-			statusText,
-			row.apiKey,
-			buildGatewayCurl(opts.GatewayURL, row.apiKey, row.modelName),
-			buildDirectCurl(row.baseURL, row.mappedModelName),
-		}
-		for colIdx, val := range scriptVals {
-			cell, _ := excelize.CoordinatesToCellName(colIdx+1, sheetRow)
-			_ = f.SetCellValue(ChannelExportSheetScripts, cell, val)
-			switch colIdx {
-			case 0:
-				_ = f.SetCellStyle(ChannelExportSheetScripts, cell, cell, centerCellStyle)
-			case 2:
-				_ = f.SetCellStyle(ChannelExportSheetScripts, cell, cell, statusStyle)
-			default:
-				_ = f.SetCellStyle(ChannelExportSheetScripts, cell, cell, cellStyle)
-			}
-		}
-		_ = f.SetRowHeight(ChannelExportSheetScripts, sheetRow, 68)
-	}
-
-	// Populate Sheet 1 (Model Deployment Ledger)
 	for i, row := range rows {
 		sheetRow := i + 2
 		statusText := exportStatusDisabledText
@@ -469,7 +428,6 @@ func BuildChannelsExcel(channels []*model.Channel, opts ChannelExportOptions) (*
 			statusText = exportStatusEnabledText
 			statusStyle = enabledStyle
 		}
-		scriptLinkLabel := fmt.Sprintf("模型 %s 接口测试脚本", row.modelName)
 
 		ledgerVals := []any{
 			row.networkEnv,
@@ -478,6 +436,7 @@ func BuildChannelsExcel(channels []*model.Channel, opts ChannelExportOptions) (*
 			row.hostIP,
 			row.gpuCards,
 			row.modelName,
+			row.mappedModelName,
 			statusText,
 			row.realModelName,
 			row.deployRelation,
@@ -486,7 +445,8 @@ func BuildChannelsExcel(channels []*model.Channel, opts ChannelExportOptions) (*
 			row.maxInputTokens,
 			row.gatewayURL,
 			row.apiKey,
-			scriptLinkLabel,
+			buildGatewayCurl(opts.GatewayURL, row.apiKey, row.modelName),
+			buildDirectCurl(row.baseURL, row.mappedModelName),
 			row.modelPath,
 			row.remark,
 		}
@@ -494,50 +454,37 @@ func BuildChannelsExcel(channels []*model.Channel, opts ChannelExportOptions) (*
 			cell, _ := excelize.CoordinatesToCellName(colIdx+1, sheetRow)
 			_ = f.SetCellValue(ChannelExportSheetLedger, cell, val)
 			switch colIdx {
-			case 0, 1, 2:
+			case 0, 1, 2, 3:
 				_ = f.SetCellStyle(ChannelExportSheetLedger, cell, cell, centerCellStyle)
-			case 6:
+			case 7:
 				_ = f.SetCellStyle(ChannelExportSheetLedger, cell, cell, statusStyle)
-			case 14:
-				targetRow := scriptRowByModel[row.modelName]
-				if targetRow <= 0 {
-					targetRow = 2
-				}
-				linkTarget := fmt.Sprintf("'%s'!A%d", ChannelExportSheetScripts, targetRow)
-				_ = f.SetCellHyperLink(ChannelExportSheetLedger, cell, linkTarget, "Location")
-				_ = f.SetCellStyle(ChannelExportSheetLedger, cell, cell, linkStyle)
+			case 15:
+				_ = f.SetCellStyle(ChannelExportSheetLedger, cell, cell, gatewayScriptStyle)
 			default:
 				_ = f.SetCellStyle(ChannelExportSheetLedger, cell, cell, cellStyle)
 			}
 		}
-		_ = f.SetRowHeight(ChannelExportSheetLedger, sheetRow, 24)
+		_ = f.SetRowHeight(ChannelExportSheetLedger, sheetRow, 22)
 	}
 
 	ledgerWidths := map[string]float64{
 		"A": 12, "B": 10, "C": 12, "D": 16, "E": 20,
-		"F": 24, "G": 12, "H": 28, "I": 30, "J": 24,
-		"K": 14, "L": 14, "M": 26, "N": 48, "O": 28,
-		"P": 34, "Q": 32,
+		"F": 24, "G": 22, "H": 12, "I": 28, "J": 34,
+		"K": 24, "L": 14, "M": 14, "N": 26, "O": 48,
+		"P": 64, "Q": 60, "R": 36, "S": 36,
 	}
 	for col, width := range ledgerWidths {
 		_ = f.SetColWidth(ChannelExportSheetLedger, col, col, width)
 	}
 
-	scriptWidths := map[string]float64{
-		"A": 14, "B": 24, "C": 12, "D": 48, "E": 64, "F": 60,
-	}
-	for col, width := range scriptWidths {
-		_ = f.SetColWidth(ChannelExportSheetScripts, col, col, width)
-	}
-
 	freeze := &excelize.Panes{
 		Freeze:      true,
+		XSplit:      6,
 		YSplit:      1,
-		TopLeftCell: "A2",
-		ActivePane:  "bottomLeft",
+		TopLeftCell: "G2",
+		ActivePane:  "bottomRight",
 	}
 	_ = f.SetPanes(ChannelExportSheetLedger, freeze)
-	_ = f.SetPanes(ChannelExportSheetScripts, freeze)
 
 	f.SetActiveSheet(0)
 

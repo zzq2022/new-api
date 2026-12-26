@@ -42,7 +42,6 @@ import {
   LOG_TYPE_ALL_VALUE,
   LOG_TYPE_ENUM,
 } from '../constants'
-import type { UsageLog } from '../data/schema'
 import { shouldShowBillingSource } from '../lib/billing-source'
 import { useColumnsByCategory } from '../lib/columns'
 import { parseLogOther } from '../lib/format'
@@ -50,7 +49,6 @@ import { fetchLogsByCategory } from '../lib/utils'
 import type { LogCategory } from '../types'
 import { CommonLogsFilterBar } from './common-logs-filter-bar'
 import { TaskLogsFilterBar } from './task-logs-filter-bar'
-import { TurnGroupedLogsView } from './turn-grouped-logs-view'
 import { UsageLogsMobileList } from './usage-logs-mobile-card'
 import { useLogsViewScope, type LogsViewAccess } from './usage-logs-provider'
 
@@ -84,13 +82,9 @@ function deserializeLogTypeFilter(value: unknown): unknown[] {
 
 interface UsageLogsTableProps {
   logCategory: LogCategory
-  groupByTurns?: boolean
 }
 
-export function UsageLogsTable({
-  logCategory,
-  groupByTurns = false,
-}: UsageLogsTableProps) {
+export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   const { t } = useTranslation()
   const getColumnClassName = useCallback(
     () => (logCategory === 'common' ? 'py-2' : 'py-3.5'),
@@ -232,20 +226,6 @@ export function UsageLogsTable({
   })
 
   const isCommon = logCategory === 'common'
-
-  if (isCommon && groupByTurns) {
-    return (
-      <TurnGroupedLogsView
-        table={table}
-        logs={logs as UsageLog[]}
-        isLoading={isLoadingData}
-        isFetching={isFetching}
-        isAdmin={isAdmin}
-        isRoot={isRoot}
-        compactPagination={isMobile}
-      />
-    )
-  }
 
   return (
     <DataTablePage

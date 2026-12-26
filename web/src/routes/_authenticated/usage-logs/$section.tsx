@@ -57,15 +57,11 @@ export const Route = createFileRoute('/_authenticated/usage-logs/$section')({
         params: { section: USAGE_LOGS_DEFAULT_SECTION },
       })
     }
-    // type 仅 common/turns 使用，其余 section 时清掉 URL 里的 type
+    // type 仅 common 使用，其余 section 时清掉 URL 里的 type
     const hasTypeSearch = Array.isArray(search?.type)
       ? search.type.length > 0
       : search?.type != null && search.type !== ''
-    if (
-      params.section !== 'common' &&
-      params.section !== 'turns' &&
-      hasTypeSearch
-    ) {
+    if (params.section !== 'common' && hasTypeSearch) {
       throw redirect({
         to: '/usage-logs/$section',
         params: { section: params.section },

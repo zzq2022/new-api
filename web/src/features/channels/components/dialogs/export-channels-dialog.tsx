@@ -123,7 +123,7 @@ export function ExportChannelsDialog(props: ExportChannelsDialogProps) {
       onOpenChange={props.onOpenChange}
       title={t('Export Model Ledger Excel')}
       description={t(
-        'Export two worksheets: Model Deployment Ledger and Model Test Scripts (gateway & direct curl).'
+        'Export a single worksheet containing the model deployment ledger and test scripts (gateway & direct curl).'
       )}
       contentClassName='sm:max-w-lg'
       contentHeight='auto'

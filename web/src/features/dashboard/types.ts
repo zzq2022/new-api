@@ -228,7 +228,7 @@ export interface UserChartsFilters {
   topUserLimit: number
 }
 
-export type KeyAnalyticsMetric = 'requests' | 'tokens' | 'quota'
+export type KeyAnalyticsMetric = 'tokens' | 'requests'
 
 export interface KeyChartOptions {
   topKeyLimit: number
@@ -267,7 +267,7 @@ export interface ProcessedChartData {
   spec_area: VChartSpec
   spec_model_line: VChartSpec
   spec_rank_bar: VChartSpec
-  totalQuotaDisplay: string
+  totalTokensDisplay: string
   totalCountDisplay: string
 }
 

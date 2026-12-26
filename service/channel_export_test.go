@@ -38,15 +38,31 @@ func TestBuildChannelsExcelGeneratesTwoSheetsWithScriptsAndHyperlinks(t *testing
 		{
 			Id:      3,
 			Name:    "qwen3-asr_1.7b",
-			Status:  common.ChannelStatusManuallyDisabled,
+			Status:  common.ChannelStatusEnabled,
 			Models:  "qwen3-asr_1.7b",
-			Group:   "default",
+			Group:   "vip",
 			BaseURL: strPtr("http://192.168.0.51:33312"),
+		},
+		{
+			Id:      4,
+			Name:    "laya",
+			Status:  common.ChannelStatusEnabled,
+			Models:  "laya",
+			Group:   "vip",
+			BaseURL: strPtr("http://192.168.0.51:33313"),
+		},
+		{
+			Id:      5,
+			Name:    "disabled-model",
+			Status:  common.ChannelStatusManuallyDisabled,
+			Models:  "disabled-model",
+			Group:   "default",
+			BaseURL: strPtr("http://192.168.0.51:33399"),
 		},
 	}
 
 	filtered := FilterChannelsForExport(channels, "vip", true)
-	require.Len(t, filtered, 2)
+	require.Len(t, filtered, 4)
 
 	buf, err := BuildChannelsExcel(filtered, ChannelExportOptions{
 		GatewayURL: "http://192.168.0.228:5175",
@@ -59,48 +75,46 @@ func TestBuildChannelsExcelGeneratesTwoSheetsWithScriptsAndHyperlinks(t *testing
 	require.NoError(t, err)
 	defer func() { _ = workbook.Close() }()
 
-	assert.Equal(t, []string{ChannelExportSheetLedger, ChannelExportSheetScripts}, workbook.GetSheetList())
+	assert.Equal(t, []string{ChannelExportSheetLedger}, workbook.GetSheetList())
 
 	ledgerRows, err := workbook.GetRows(ChannelExportSheetLedger)
 	require.NoError(t, err)
-	require.Len(t, ledgerRows, 3) // 1 header + 2 data rows
-	assert.Len(t, ledgerRows[0], 17)
+	require.Len(t, ledgerRows, 5) // 1 header + 4 data rows
+	assert.Len(t, ledgerRows[0], 19)
 
-	// Row 1: deepseek_v4_flash_chat with deploy_meta
+	// Row 1: deepseek_v4_flash_chat with deploy_meta in OtherInfo
 	assert.Equal(t, "生产", ledgerRows[1][0])
 	assert.Equal(t, "第一台", ledgerRows[1][1])
 	assert.Equal(t, "192.168.0.200", ledgerRows[1][3])
 	assert.Equal(t, "deepseek_v4_flash_chat", ledgerRows[1][5])
-	assert.Equal(t, exportStatusEnabledText, ledgerRows[1][6])
-	assert.Equal(t, "DeepSeek-V4-Flash-0731-w8a8", ledgerRows[1][7])
-	assert.Equal(t, "192.168.0.200:1025", ledgerRows[1][9])
-	assert.Equal(t, "sk-test-key-1234", ledgerRows[1][13])
+	assert.Equal(t, "deepseek_v4_flash", ledgerRows[1][6])
+	assert.Equal(t, exportStatusEnabledText, ledgerRows[1][7])
+	assert.Equal(t, "DeepSeek-V4-Flash-0731-w8a8", ledgerRows[1][8])
+	assert.Equal(t, "192.168.0.200:1025", ledgerRows[1][10])
+	assert.Equal(t, "sk-test-key-1234", ledgerRows[1][14])
+	assert.Contains(t, ledgerRows[1][15], "/modelgw/v1/chat/completions")
+	assert.Contains(t, ledgerRows[1][15], "sk-test-key-1234")
+	assert.Contains(t, ledgerRows[1][16], "http://192.168.0.200:1025/v1/chat/completions")
+	assert.Contains(t, ledgerRows[1][16], `"model":"deepseek_v4_flash"`)
 
 	// Row 2: bge-reranker-v2-m3 reads deploy_meta from channel.Setting
 	assert.Equal(t, "办公网", ledgerRows[2][0])
 	assert.Equal(t, "第四台", ledgerRows[2][1])
 	assert.Equal(t, "内网", ledgerRows[2][2])
 	assert.Equal(t, "[2]", ledgerRows[2][4])
-	assert.Equal(t, "单机单卡部署1个重排序模型", ledgerRows[2][8])
-	assert.Equal(t, "8192", ledgerRows[2][10])
-	assert.Equal(t, "/tpdata/models/bge-reranker-v2-m3", ledgerRows[2][15])
+	assert.Equal(t, "单机单卡部署1个重排序模型", ledgerRows[2][9])
+	assert.Equal(t, "8192", ledgerRows[2][11])
+	assert.Contains(t, ledgerRows[2][15], "/modelgw/v1/rerank")
+	assert.Contains(t, ledgerRows[2][16], "http://192.168.0.52:33313/v1/rerank")
+	assert.Equal(t, "/tpdata/models/bge-reranker-v2-m3", ledgerRows[2][17])
 
-	hasLink, target, err := workbook.GetCellHyperLink(ChannelExportSheetLedger, "O2")
-	require.NoError(t, err)
-	assert.True(t, hasLink)
-	assert.Equal(t, "'模型测试脚本'!A2", target)
+	// Row 3: qwen3-asr_1.7b uses /v1/chat/completions with audio_url
+	assert.Contains(t, ledgerRows[3][15], "/modelgw/v1/chat/completions")
+	assert.Contains(t, ledgerRows[3][15], `"type":"audio_url"`)
+	assert.Contains(t, ledgerRows[3][16], "http://192.168.0.51:33312/v1/chat/completions")
 
-	scriptRows, err := workbook.GetRows(ChannelExportSheetScripts)
-	require.NoError(t, err)
-	require.Len(t, scriptRows, 3)
-	assert.Len(t, scriptRows[0], 6)
-	// Chat model gateway curl uses /modelgw/v1/chat/completions and direct curl uses mapped name
-	assert.Contains(t, scriptRows[1][4], "/modelgw/v1/chat/completions")
-	assert.Contains(t, scriptRows[1][4], "sk-test-key-1234")
-	assert.Contains(t, scriptRows[1][5], "http://192.168.0.200:1025/v1/chat/completions")
-	assert.Contains(t, scriptRows[1][5], `"model":"deepseek_v4_flash"`)
-	// Rerank model uses /v1/rerank
-	assert.Contains(t, scriptRows[2][4], "/modelgw/v1/rerank")
-	assert.Contains(t, scriptRows[2][5], "http://192.168.0.52:33313/v1/rerank")
+	// Row 4: laya uses /v1/systemone
+	assert.Contains(t, ledgerRows[4][15], "/modelgw/v1/systemone")
+	assert.Contains(t, ledgerRows[4][16], "http://192.168.0.51:33313/v1/systemone")
 }
 

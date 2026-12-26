@@ -52,8 +52,34 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
 
   return [
     {
-      key: 'dailyAvgTokensWan',
+      key: 'tokens',
       group: 'primary',
+      title: t('Total Tokens'),
+      description: t('Statistical tokens'),
+      tooltip: t(
+        'Total prompt and completion tokens consumed in the selected time range.'
+      ),
+      icon: Layers,
+      iconTone: 'chart-4',
+      format: 'integer',
+      getValue: (stat) => stat?.tokens ?? 0,
+    },
+    {
+      key: 'count',
+      group: 'primary',
+      title: t('Total API Requests'),
+      description: t('Statistical count'),
+      tooltip: t(
+        'Total number of API requests recorded in the selected time range.'
+      ),
+      icon: Hash,
+      iconTone: 'info',
+      format: 'integer',
+      getValue: (stat) => stat?.count ?? 0,
+    },
+    {
+      key: 'dailyAvgTokensWan',
+      group: 'secondary',
       title: t('Daily Avg Tokens (10K)'),
       description: t('Average daily tokens in 10K'),
       tooltip: t(
@@ -66,7 +92,7 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
     },
     {
       key: 'peakDayTokensWan',
-      group: 'primary',
+      group: 'secondary',
       title: t('Peak Daily Tokens (10K)'),
       description: t('Highest single-day tokens in 10K'),
       tooltip: t(
@@ -79,7 +105,7 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
     },
     {
       key: 'dailyAvgCount',
-      group: 'primary',
+      group: 'secondary',
       title: t('Daily Avg Requests'),
       description: t('Average requests per day'),
       tooltip: t(
@@ -92,7 +118,7 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
     },
     {
       key: 'dailyActiveUsers',
-      group: 'primary',
+      group: 'secondary',
       title: t('Daily Active Users'),
       description: t('Average active users per day'),
       tooltip: t(
@@ -105,7 +131,7 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
     },
     {
       key: 'peakConcurrency',
-      group: 'primary',
+      group: 'secondary',
       title: t('Peak Concurrency'),
       description: t('Max concurrent requests'),
       tooltip: t(
@@ -115,32 +141,6 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
       iconTone: 'chart-1',
       format: 'integer',
       getValue: (stat) => stat?.peakConcurrency ?? 0,
-    },
-    {
-      key: 'count',
-      group: 'secondary',
-      title: t('Total API Requests'),
-      description: t('Statistical count'),
-      tooltip: t(
-        'Total number of API requests recorded in the selected time range.'
-      ),
-      icon: Hash,
-      iconTone: 'info',
-      format: 'integer',
-      getValue: (stat) => stat?.count ?? 0,
-    },
-    {
-      key: 'tokens',
-      group: 'secondary',
-      title: t('Total Tokens'),
-      description: t('Statistical tokens'),
-      tooltip: t(
-        'Total prompt and completion tokens consumed in the selected time range.'
-      ),
-      icon: Layers,
-      iconTone: 'chart-4',
-      format: 'integer',
-      getValue: (stat) => stat?.tokens ?? 0,
     },
   ]
 }

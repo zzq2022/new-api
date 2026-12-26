@@ -26,6 +26,11 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+const (
+	systemOneEndpointPath = "/v1/systemone"
+	defaultSystemOneModel = "laya"
+)
+
 type ModelRequest struct {
 	Model string `json:"model"`
 	Group string `json:"group,omitempty"`
@@ -517,6 +522,14 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 		modelRequest.Model = req.Model
 		modelRequest.Group = req.Group
 		common.SetContextKey(c, constant.ContextKeyTokenGroup, modelRequest.Group)
+	}
+
+	if c.Request.URL.Path == systemOneEndpointPath && modelRequest.Model == "" {
+		if headerModel := strings.TrimSpace(c.GetHeader("X-Model")); headerModel != "" {
+			modelRequest.Model = headerModel
+		} else {
+			modelRequest.Model = defaultSystemOneModel
+		}
 	}
 
 	return &modelRequest, shouldSelectChannel, nil

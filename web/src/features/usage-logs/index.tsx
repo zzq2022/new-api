@@ -47,9 +47,6 @@ const SECTION_META: Record<UsageLogsSectionId, { titleKey: string }> = {
   common: {
     titleKey: 'Common Logs',
   },
-  turns: {
-    titleKey: 'Conversation Logs',
-  },
   drawing: {
     titleKey: 'Drawing Logs',
   },
@@ -120,13 +117,10 @@ function UsageLogsContent() {
     [setViewScope]
   )
 
-  const isTurnsPage = activeCategory === 'turns'
   const pageMeta =
-    activeCategory === 'common' || isTurnsPage
-      ? SECTION_META[activeCategory]
-      : SECTION_META.task
+    activeCategory === 'common' ? SECTION_META.common : SECTION_META.task
   const showTaskSwitcher =
-    activeCategory !== 'common' && !isTurnsPage && visibleSections.length > 1
+    activeCategory !== 'common' && visibleSections.length > 1
 
   return (
     <>
@@ -158,10 +152,7 @@ function UsageLogsContent() {
               </Tabs>
             )}
             <div className='min-h-0 flex-1'>
-              <UsageLogsTable
-                logCategory={isTurnsPage ? 'common' : activeCategory}
-                groupByTurns={isTurnsPage}
-              />
+              <UsageLogsTable logCategory={activeCategory} />
             </div>
           </div>
         </SectionPageLayout.Content>

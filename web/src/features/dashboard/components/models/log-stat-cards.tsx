@@ -308,12 +308,12 @@ export function LogStatCards(props: LogStatCardsProps) {
 
   return (
     <div className='overflow-hidden rounded-lg border'>
-      <div className='divide-border/60 grid min-w-0 grid-cols-2 divide-x divide-y lg:grid-cols-5 lg:divide-y-0'>
+      <div className='divide-border/60 grid min-w-0 grid-cols-2 divide-x'>
         {primaryItems.map((it, idx) =>
           renderCard(it, idx, primaryItems.length, false)
         )}
       </div>
-      <div className='bg-muted/20 divide-border/60 grid min-w-0 grid-cols-2 divide-x border-t'>
+      <div className='bg-muted/20 divide-border/60 grid min-w-0 grid-cols-2 divide-x divide-y border-t lg:grid-cols-5 lg:divide-y-0'>
         {secondaryItems.map((it, idx) =>
           renderCard(it, idx, secondaryItems.length, true)
         )}

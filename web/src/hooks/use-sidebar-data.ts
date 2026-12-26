@@ -23,8 +23,6 @@ import {
   Key,
   LayoutDashboard,
   ListTodo,
-  MessageSquareText,
-  Network,
   Radio,
   ServerCog,
   Settings,
@@ -67,11 +65,6 @@ export function useSidebarData(): SidebarData {
             title: t('Logs'),
             icon: FileText,
             items: [
-              {
-                title: t('Conversation Logs'),
-                url: '/usage-logs/turns',
-                icon: MessageSquareText,
-              },
               {
                 title: t('Usage Logs'),
                 url: '/usage-logs/common',
@@ -137,12 +130,6 @@ export function useSidebarData(): SidebarData {
             title: t('System Info'),
             url: '/system-info',
             icon: ServerCog,
-            requiredRole: ROLE.SUPER_ADMIN,
-          },
-          {
-            title: t('MCP Management'),
-            url: '/mcp',
-            icon: Network,
             requiredRole: ROLE.SUPER_ADMIN,
           },
           {

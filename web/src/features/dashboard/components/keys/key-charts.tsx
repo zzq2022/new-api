@@ -32,7 +32,6 @@ import {
   Hash,
   KeyRound,
   Loader2,
-  WalletCards,
 } from 'lucide-react'
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -66,7 +65,7 @@ import type {
 import { toIntlLocale } from '@/i18n/languages'
 import { downloadCsv, toCsvLine } from '@/lib/csv'
 import dayjs from '@/lib/dayjs'
-import { formatNumber, formatQuota } from '@/lib/format'
+import { formatNumber } from '@/lib/format'
 import { ROLE } from '@/lib/roles'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { useChartTheme } from '@/lib/use-chart-theme'
@@ -74,15 +73,13 @@ import { VCHART_OPTION } from '@/lib/vchart'
 import { useAuthStore } from '@/stores/auth-store'
 
 const KEY_METRIC_OPTIONS = [
-  { value: 'requests', labelKey: 'By requests', icon: Activity },
   { value: 'tokens', labelKey: 'By tokens', icon: Hash },
-  { value: 'quota', labelKey: 'By quota', icon: WalletCards },
+  { value: 'requests', labelKey: 'By requests', icon: Activity },
 ] as const
 
 const KEY_TREND_TITLE_KEYS: Record<KeyAnalyticsMetric, string> = {
-  requests: 'User Key Call Count Trend',
   tokens: 'User Key Token Trend',
-  quota: 'User Key Quota Trend',
+  requests: 'User Key Call Count Trend',
 }
 
 const TOP_KEY_LIMIT_OPTIONS = [5, 10, 20, 50]
@@ -209,20 +206,13 @@ export function KeyCharts(props: KeyChartsProps) {
   const handleExportCsv = useCallback(() => {
     if (chartData.summaryRows.length === 0) return
     const lines = [
-      toCsvLine([
-        t('Date'),
-        t('API Key Name'),
-        t('Requests'),
-        t('Tokens'),
-        t('Quota'),
-      ]),
+      toCsvLine([t('Date'), t('API Key Name'), t('Tokens'), t('Requests')]),
       ...chartData.summaryRows.map((row) =>
         toCsvLine([
           row.date,
           row.keyName,
-          String(row.count),
           String(row.tokenUsed),
-          formatQuota(row.quota),
+          String(row.count),
         ])
       ),
     ]
@@ -264,9 +254,8 @@ export function KeyCharts(props: KeyChartsProps) {
           <TableRow>
             <TableHead>{t('Date')}</TableHead>
             <TableHead>{t('API Key Name')}</TableHead>
-            <TableHead className='text-right'>{t('Requests')}</TableHead>
             <TableHead className='text-right'>{t('Tokens')}</TableHead>
-            <TableHead className='text-right'>{t('Quota')}</TableHead>
+            <TableHead className='text-right'>{t('Requests')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -279,13 +268,10 @@ export function KeyCharts(props: KeyChartsProps) {
                 </TableCell>
                 <TableCell className='font-medium'>{row.keyName}</TableCell>
                 <TableCell className='text-right font-mono'>
-                  {formatNumber(row.count, locale)}
-                </TableCell>
-                <TableCell className='text-right font-mono'>
                   {formatNumber(row.tokenUsed, locale)}
                 </TableCell>
                 <TableCell className='text-right font-mono'>
-                  {formatQuota(row.quota)}
+                  {formatNumber(row.count, locale)}
                 </TableCell>
               </TableRow>
             )
@@ -295,13 +281,10 @@ export function KeyCharts(props: KeyChartsProps) {
           <TableRow>
             <TableCell colSpan={2}>{t('Total:')}</TableCell>
             <TableCell className='text-right font-mono'>
-              {formatNumber(chartData.totals.count, locale)}
-            </TableCell>
-            <TableCell className='text-right font-mono'>
               {formatNumber(chartData.totals.tokenUsed, locale)}
             </TableCell>
             <TableCell className='text-right font-mono'>
-              {formatQuota(chartData.totals.quota)}
+              {formatNumber(chartData.totals.count, locale)}
             </TableCell>
           </TableRow>
         </TableFooter>

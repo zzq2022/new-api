@@ -327,3 +327,21 @@ func TestSGLangRequestExtensionsRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+func TestAudioUrlContentParsingAndSerialization(t *testing.T) {
+	const raw = `{"model":"qwen3-asr_1.7b","messages":[{"role":"user","content":[{"type":"audio_url","audio_url":{"url":"https://example.com/asr.wav"}}]}]}`
+	var req GeneralOpenAIRequest
+	require.NoError(t, kitutil.Unmarshal([]byte(raw), &req))
+	require.Len(t, req.Messages, 1)
+
+	parts := req.Messages[0].ParseContent()
+	require.Len(t, parts, 1)
+	assert.Equal(t, ContentTypeAudioUrl, parts[0].Type)
+	audio := parts[0].GetAudioUrl()
+	require.NotNil(t, audio)
+	assert.Equal(t, "https://example.com/asr.wav", audio.Url)
+
+	encoded, err := kitutil.Marshal(parts[0])
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"type":"audio_url","audio_url":{"url":"https://example.com/asr.wav"}}`, string(encoded))
+}

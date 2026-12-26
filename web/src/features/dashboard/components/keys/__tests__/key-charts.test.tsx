@@ -181,9 +181,13 @@ describe('KeyCharts', () => {
     expect(downloads[0].filename).toMatch(/^api-key-usage-\d{8}-\d{8}\.csv$/)
     expect(downloads[0].blob.type).toBe('text/csv;charset=utf-8')
     const csv = await readBlobText(downloads[0].blob)
-    expect(csv).toContain('"Date","API Key Name","Requests","Tokens","Quota"')
-    expect(csv).toContain(`"${expectedDate}","Research Key","8","12345"`)
-    expect(csv).toContain(`"${expectedDate}","cli-token","3","456"`)
+    expect(csv).toContain('"Date","API Key Name","Tokens","Requests"')
+    expect(csv).not.toContain('"Quota"')
+    expect(csv).toContain(`"${expectedDate}","Research Key","12345","8"`)
+    expect(csv).toContain(`"${expectedDate}","cli-token","456","3"`)
+
+    expect(screen.queryByRole('tab', { name: 'By quota' })).toBeNull()
+    expect(within(table).queryByText('Quota')).toBeNull()
 
     await userEvent.click(screen.getByRole('tab', { name: 'By tokens' }))
     expect(onOptionsChange).toHaveBeenCalledWith({

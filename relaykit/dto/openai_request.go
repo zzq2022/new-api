@@ -515,6 +515,7 @@ type MediaContent struct {
 	Text       string `json:"text,omitempty"`
 	ImageUrl   any    `json:"image_url,omitempty"`
 	InputAudio any    `json:"input_audio,omitempty"`
+	AudioUrl   any    `json:"audio_url,omitempty"`
 	File       any    `json:"file,omitempty"`
 	VideoUrl   any    `json:"video_url,omitempty"`
 	// OpenRouter Params
@@ -586,6 +587,23 @@ func (m *MediaContent) GetVideoUrl() *MessageVideoUrl {
 	return nil
 }
 
+func (m *MediaContent) GetAudioUrl() *MessageAudioUrl {
+	if m.AudioUrl != nil {
+		if audioUrl, ok := m.AudioUrl.(*MessageAudioUrl); ok {
+			return audioUrl
+		}
+		if audioUrlStr, ok := m.AudioUrl.(string); ok {
+			return &MessageAudioUrl{Url: audioUrlStr}
+		}
+		if itemMap, ok := m.AudioUrl.(map[string]any); ok {
+			return &MessageAudioUrl{
+				Url: kitutil.Interface2String(itemMap["url"]),
+			}
+		}
+	}
+	return nil
+}
+
 func (m *MediaContent) ToFileSource() types.FileSource {
 	switch m.Type {
 	case ContentTypeImageURL:
@@ -616,6 +634,12 @@ func (m *MediaContent) ToFileSource() types.FileSource {
 			return nil
 		}
 		return types.NewFileSourceFromData(video.Url, "")
+	case ContentTypeAudioUrl:
+		audio := m.GetAudioUrl()
+		if audio == nil || audio.Url == "" {
+			return nil
+		}
+		return types.NewFileSourceFromData(audio.Url, "")
 	}
 	return nil
 }
@@ -647,13 +671,17 @@ type MessageVideoUrl struct {
 	Url string `json:"url"`
 }
 
+type MessageAudioUrl struct {
+	Url string `json:"url"`
+}
+
 const (
 	ContentTypeText       = "text"
 	ContentTypeImageURL   = "image_url"
 	ContentTypeInputAudio = "input_audio"
 	ContentTypeFile       = "file"
 	ContentTypeVideoUrl   = "video_url" // 阿里百炼视频识别
-	//ContentTypeAudioUrl   = "audio_url"
+	ContentTypeAudioUrl   = "audio_url"
 )
 
 func (m *Message) GetReasoningContent() string {
@@ -867,6 +895,27 @@ func (m *Message) ParseContent() []MediaContent {
 						Url: videoUrl,
 					},
 				})
+			}
+		case ContentTypeAudioUrl:
+			switch audioUrl := contentItem["audio_url"].(type) {
+			case string:
+				if audioUrl != "" {
+					contentList = append(contentList, MediaContent{
+						Type: ContentTypeAudioUrl,
+						AudioUrl: &MessageAudioUrl{
+							Url: audioUrl,
+						},
+					})
+				}
+			case map[string]any:
+				if urlStr := kitutil.Interface2String(audioUrl["url"]); urlStr != "" {
+					contentList = append(contentList, MediaContent{
+						Type: ContentTypeAudioUrl,
+						AudioUrl: &MessageAudioUrl{
+							Url: urlStr,
+						},
+					})
+				}
 			}
 		}
 	}

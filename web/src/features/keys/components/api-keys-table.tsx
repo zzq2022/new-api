@@ -19,9 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { flexRender, type Table as TanstackTable } from '@tanstack/react-table'
-import { Database } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Database, Download, Loader2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import {
   DISABLED_ROW_DESKTOP,
@@ -31,6 +32,7 @@ import {
   useDataTable,
 } from '@/components/data-table'
 import { StatusBadge } from '@/components/status-badge'
+import { Button } from '@/components/ui/button'
 import {
   Empty,
   EmptyDescription,
@@ -42,13 +44,14 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
 import { getUserGroups } from '@/lib/api'
+import dayjs from '@/lib/dayjs'
 import {
   createServerError,
   requireServerSuccess,
 } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
-import { getApiKeys, searchApiKeys } from '../api'
+import { exportApiKeys, getApiKeys, searchApiKeys } from '../api'
 import {
   API_KEY_STATUS,
   API_KEY_STATUS_OPTIONS,
@@ -72,6 +75,7 @@ import { DataTableRowActions } from './data-table-row-actions'
 
 const route = getRouteApi('/_authenticated/keys/')
 const API_KEYS_COLUMN_VISIBILITY_STORAGE_KEY = 'api-keys:column-visibility'
+const API_KEYS_PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 200, 500] as const
 const API_KEYS_MOBILE_SKELETON_IDS = Array.from(
   { length: 5 },
   (_, index) => `api-key-mobile-skeleton-${index + 1}`
@@ -276,9 +280,52 @@ export function ApiKeysTable() {
         | string[]
         | undefined
     )?.[0] ?? ''
+  const selectedStatusRaw =
+    (
+      columnFilters.find((filter) => filter.id === 'status')?.value as
+        | string[]
+        | undefined
+    )?.[0] ?? ''
+  const selectedStatus = selectedStatusRaw ? Number(selectedStatusRaw) : 0
   const shouldSearch = Boolean(
-    globalFilter?.trim() || tokenFilter.trim() || selectedGroup
+    globalFilter?.trim() ||
+      tokenFilter.trim() ||
+      selectedGroup ||
+      selectedStatus > 0
   )
+  const [exporting, setExporting] = useState(false)
+
+  const handleExportExcel = useCallback(async () => {
+    if (exporting) return
+    setExporting(true)
+    try {
+      const blob = await exportApiKeys({
+        keyword: globalFilter?.trim() || undefined,
+        token: tokenFilter.trim() || undefined,
+        group: selectedGroup || undefined,
+        status: selectedStatus > 0 ? selectedStatus : undefined,
+      })
+      const downloadUrl = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = downloadUrl
+      link.download = `api-keys-${dayjs().format('YYYYMMDD')}.xlsx`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(downloadUrl)
+    } catch {
+      toast.error(t('Failed to export API keys'))
+    } finally {
+      setExporting(false)
+    }
+  }, [
+    exporting,
+    globalFilter,
+    selectedGroup,
+    selectedStatus,
+    t,
+    tokenFilter,
+  ])
 
   const { data: userGroups } = useQuery({
     queryKey: ['user-groups'],
@@ -314,6 +361,7 @@ export function ApiKeysTable() {
       globalFilter,
       tokenFilter,
       selectedGroup,
+      selectedStatus,
       refreshTrigger,
     ],
     queryFn: async () => {
@@ -322,6 +370,7 @@ export function ApiKeysTable() {
             keyword: globalFilter,
             token: tokenFilter,
             group: selectedGroup,
+            status: selectedStatus > 0 ? selectedStatus : undefined,
             p: pagination.pageIndex + 1,
             size: pagination.pageSize,
           })
@@ -363,6 +412,7 @@ export function ApiKeysTable() {
     onPaginationChange,
     onGlobalFilterChange,
     onColumnFiltersChange,
+    manualFiltering: true,
     manualPagination: true,
     totalCount: data?.total || 0,
     ensurePageInRange,
@@ -397,9 +447,26 @@ export function ApiKeysTable() {
       )}
       skeletonKeyPrefix='api-keys-skeleton'
       applyHeaderSize
+      pageSizeOptions={API_KEYS_PAGE_SIZE_OPTIONS}
       toolbarProps={{
         searchPlaceholder: t('Filter by name...'),
         searchDebounceMs: 500,
+        preActions: (
+          <Button
+            variant='outline'
+            size='sm'
+            onClick={() => void handleExportExcel()}
+            disabled={exporting}
+            className='h-8 gap-1.5 text-xs'
+          >
+            {exporting ? (
+              <Loader2 className='size-3.5 animate-spin' aria-hidden='true' />
+            ) : (
+              <Download className='size-3.5' aria-hidden='true' />
+            )}
+            {t('Export')}
+          </Button>
+        ),
         additionalSearch: (
           <Input
             placeholder={t('Filter by API key...')}

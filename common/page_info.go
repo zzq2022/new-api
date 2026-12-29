@@ -38,7 +38,16 @@ func (p *PageInfo) SetItems(items any) {
 	p.Items = items
 }
 
+const defaultMaxPageSize = 100
+
 func GetPageQuery(c *gin.Context) *PageInfo {
+	return GetPageQueryWithMaxSize(c, defaultMaxPageSize)
+}
+
+func GetPageQueryWithMaxSize(c *gin.Context, maxSize int) *PageInfo {
+	if maxSize <= 0 {
+		maxSize = defaultMaxPageSize
+	}
 	pageInfo := &PageInfo{}
 	// 手动获取并处理每个参数
 	if page, err := strconv.Atoi(c.Query("p")); err == nil {
@@ -74,8 +83,8 @@ func GetPageQuery(c *gin.Context) *PageInfo {
 		}
 	}
 
-	if pageInfo.PageSize > 100 {
-		pageInfo.PageSize = 100
+	if pageInfo.PageSize > maxSize {
+		pageInfo.PageSize = maxSize
 	}
 
 	return pageInfo

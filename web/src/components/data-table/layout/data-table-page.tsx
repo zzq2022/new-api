@@ -288,6 +288,11 @@ export type DataTablePageProps<TData> = {
   >['renderCard']
 
   /**
+   * Custom page size options for {@link DataTablePagination}.
+   */
+  pageSizeOptions?: readonly number[]
+
+  /**
    * Responsive grid className override for the card view.
    */
   cardGridClassName?: string
@@ -399,6 +404,7 @@ function renderPagination<TData>(
     <DataTablePagination
       table={props.table}
       compact={props.compactPagination}
+      pageSizeOptions={props.pageSizeOptions}
     />
   )
 

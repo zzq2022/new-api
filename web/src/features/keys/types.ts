@@ -83,6 +83,7 @@ export interface SearchApiKeysParams {
   keyword?: string
   token?: string
   group?: string
+  status?: number
   p?: number
   size?: number
 }

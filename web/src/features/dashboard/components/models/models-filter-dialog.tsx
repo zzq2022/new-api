@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useQuery } from '@tanstack/react-query'
 import { Filter, RotateCcw, Calendar, Search } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -34,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { getDashboardGroupOptions } from '@/features/dashboard/api'
 import {
   DEFAULT_TIME_RANGE_DAYS,
   TIME_GRANULARITY_OPTIONS,
@@ -56,7 +58,10 @@ interface ModelsFilterProps {
   onReset: () => void
   titleKey?: string
   descriptionKey?: string
+  showGroupFilter?: boolean
 }
+
+const ALL_GROUPS_VALUE = '__all__'
 
 // Quick-range presets imply a sensible granularity (matching the app's
 // range<->granularity pairing), so picking "7 Days" or "30 Days" requests
@@ -90,6 +95,12 @@ export function ModelsFilter(props: ModelsFilterProps) {
   const [filters, setFilters] = useState<DashboardFilters>(
     () => props.currentFilters ?? buildDefaultDashboardFilters()
   )
+  const { data: groupOptions = [] } = useQuery({
+    queryKey: ['dashboard', 'group-options', Boolean(isAdmin)],
+    queryFn: () => getDashboardGroupOptions(Boolean(isAdmin)),
+    enabled: Boolean(props.showGroupFilter && open),
+    staleTime: 5 * 60_000,
+  })
 
   const handleOpenChange = (nextOpen: boolean) => {
     // Sync the editing state from the applied filters every time the dialog
@@ -255,6 +266,44 @@ export function ModelsFilter(props: ModelsFilterProps) {
               </SelectContent>
             </Select>
           </div>
+
+          {props.showGroupFilter && (
+            <div className='grid gap-2'>
+              <Label htmlFor='group'>{t('Group')}</Label>
+              <Select
+                items={[
+                  { value: ALL_GROUPS_VALUE, label: t('All Groups') },
+                  ...groupOptions.map((groupName) => ({
+                    value: groupName,
+                    label: groupName,
+                  })),
+                ]}
+                value={filters.group?.trim() || ALL_GROUPS_VALUE}
+                onValueChange={(value) =>
+                  handleChange(
+                    'group',
+                    !value || value === ALL_GROUPS_VALUE ? undefined : value
+                  )
+                }
+              >
+                <SelectTrigger id='group'>
+                  <SelectValue placeholder={t('All Groups')} />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  <SelectGroup>
+                    <SelectItem value={ALL_GROUPS_VALUE}>
+                      {t('All Groups')}
+                    </SelectItem>
+                    {groupOptions.map((groupName) => (
+                      <SelectItem key={groupName} value={groupName}>
+                        {groupName}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           {/* Admin-only fields */}
           {isAdmin && (

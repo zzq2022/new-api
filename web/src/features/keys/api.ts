@@ -41,18 +41,35 @@ export async function getApiKeys(
   return res.data
 }
 
-// Search API keys by keyword, token, or group (with pagination)
+// Search API keys by keyword, token, group, or status (with pagination)
 export async function searchApiKeys(
   params: SearchApiKeysParams
 ): Promise<GetApiKeysResponse> {
-  const { keyword = '', token = '', group = '', p, size } = params
+  const { keyword = '', token = '', group = '', status, p, size } = params
   const queryParams = new URLSearchParams()
   if (keyword) queryParams.set('keyword', keyword)
   if (token) queryParams.set('token', token)
   if (group) queryParams.set('group', group)
+  if (status != null && status > 0) queryParams.set('status', String(status))
   if (p != null) queryParams.set('p', String(p))
   if (size != null) queryParams.set('size', String(size))
   const res = await api.get(`/api/token/search?${queryParams.toString()}`)
+  return res.data
+}
+
+// Export all matching API keys as an Excel workbook (masked keys)
+export async function exportApiKeys(
+  params: Omit<SearchApiKeysParams, 'p' | 'size'> = {}
+): Promise<Blob> {
+  const { keyword = '', token = '', group = '', status } = params
+  const queryParams = new URLSearchParams()
+  if (keyword) queryParams.set('keyword', keyword)
+  if (token) queryParams.set('token', token)
+  if (group) queryParams.set('group', group)
+  if (status != null && status > 0) queryParams.set('status', String(status))
+  const qs = queryParams.toString()
+  const url = qs ? `/api/token/export?${qs}` : '/api/token/export'
+  const res = await api.get<Blob>(url, { responseType: 'blob' })
   return res.data
 }
 

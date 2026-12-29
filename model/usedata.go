@@ -152,25 +152,36 @@ func increaseQuotaData(quotaData *QuotaData) {
 	}
 }
 
-func GetQuotaDataByUsername(username string, startTime int64, endTime int64) (quotaData []*QuotaData, err error) {
+func firstNonEmptyFilter(values []string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
+func GetQuotaDataByUsername(username string, startTime int64, endTime int64, groupName ...string) (quotaData []*QuotaData, err error) {
 	var quotaDatas []*QuotaData
-	// 从quota_data表中查询数据
-	err = DB.Table("quota_data").
+	query := DB.Table("quota_data").
 		Select("user_id, username, model_name, created_at, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used, sum(cache_read_tokens) as cache_read_tokens, sum(cache_creation_tokens) as cache_creation_tokens").
-		Where("username = ? and created_at >= ? and created_at <= ?", username, startTime, endTime).
-		Group("user_id, username, model_name, created_at").
-		Find(&quotaDatas).Error
+		Where("username = ? and created_at >= ? and created_at <= ?", username, startTime, endTime)
+	if g := firstNonEmptyFilter(groupName); g != "" {
+		query = query.Where("use_group = ?", g)
+	}
+	err = query.Group("user_id, username, model_name, created_at").Find(&quotaDatas).Error
 	return quotaDatas, err
 }
 
-func GetQuotaDataByUserId(userId int, startTime int64, endTime int64) (quotaData []*QuotaData, err error) {
+func GetQuotaDataByUserId(userId int, startTime int64, endTime int64, groupName ...string) (quotaData []*QuotaData, err error) {
 	var quotaDatas []*QuotaData
-	// 从quota_data表中查询数据
-	err = DB.Table("quota_data").
+	query := DB.Table("quota_data").
 		Select("user_id, username, model_name, created_at, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used, sum(cache_read_tokens) as cache_read_tokens, sum(cache_creation_tokens) as cache_creation_tokens").
-		Where("user_id = ? and created_at >= ? and created_at <= ?", userId, startTime, endTime).
-		Group("user_id, username, model_name, created_at").
-		Find(&quotaDatas).Error
+		Where("user_id = ? and created_at >= ? and created_at <= ?", userId, startTime, endTime)
+	if g := firstNonEmptyFilter(groupName); g != "" {
+		query = query.Where("use_group = ?", g)
+	}
+	err = query.Group("user_id, username, model_name, created_at").Find(&quotaDatas).Error
 	return quotaDatas, err
 }
 
@@ -184,15 +195,18 @@ func GetQuotaDataGroupByUser(startTime int64, endTime int64) (quotaData []*Quota
 	return quotaDatas, err
 }
 
-func GetAllQuotaDates(startTime int64, endTime int64, username string) (quotaData []*QuotaData, err error) {
+func GetAllQuotaDates(startTime int64, endTime int64, username string, groupName ...string) (quotaData []*QuotaData, err error) {
 	if username != "" {
-		return GetQuotaDataByUsername(username, startTime, endTime)
+		return GetQuotaDataByUsername(username, startTime, endTime, groupName...)
 	}
 	var quotaDatas []*QuotaData
-	// 从quota_data表中查询数据
-	// only select model_name, sum(count) as count, sum(quota) as quota, model_name, created_at from quota_data group by model_name, created_at;
-	//err = DB.Table("quota_data").Where("created_at >= ? and created_at <= ?", startTime, endTime).Find(&quotaDatas).Error
-	err = DB.Table("quota_data").Select("model_name, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used, sum(cache_read_tokens) as cache_read_tokens, sum(cache_creation_tokens) as cache_creation_tokens, created_at").Where("created_at >= ? and created_at <= ?", startTime, endTime).Group("model_name, created_at").Find(&quotaDatas).Error
+	query := DB.Table("quota_data").
+		Select("model_name, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used, sum(cache_read_tokens) as cache_read_tokens, sum(cache_creation_tokens) as cache_creation_tokens, created_at").
+		Where("created_at >= ? and created_at <= ?", startTime, endTime)
+	if g := firstNonEmptyFilter(groupName); g != "" {
+		query = query.Where("use_group = ?", g)
+	}
+	err = query.Group("model_name, created_at").Find(&quotaDatas).Error
 	return quotaDatas, err
 }
 
@@ -203,8 +217,9 @@ type DashboardSummaryMetrics struct {
 	PeakConcurrency  int     `json:"peak_concurrency"`
 }
 
-func GetDashboardSummaryMetrics(startTime int64, endTime int64, userId int, username string) (*DashboardSummaryMetrics, error) {
+func GetDashboardSummaryMetrics(startTime int64, endTime int64, userId int, username string, groupName ...string) (*DashboardSummaryMetrics, error) {
 	days := max(1, int(math.Ceil(float64(max(int64(0), endTime-startTime))/float64(dashboardSecondsPerDay))))
+	targetGroup := firstNonEmptyFilter(groupName)
 
 	type activeTokenRow struct {
 		TokenID   int   `gorm:"column:token_id"`
@@ -217,6 +232,9 @@ func GetDashboardSummaryMetrics(startTime int64, endTime int64, userId int, user
 		quotaQuery = quotaQuery.Where("user_id = ?", userId)
 	} else if username != "" {
 		quotaQuery = quotaQuery.Where("username = ?", username)
+	}
+	if targetGroup != "" {
+		quotaQuery = quotaQuery.Where("use_group = ?", targetGroup)
 	}
 	var activeRows []activeTokenRow
 	if err := quotaQuery.Find(&activeRows).Error; err != nil {
@@ -291,6 +309,9 @@ func GetDashboardSummaryMetrics(startTime int64, endTime int64, userId int, user
 		logQuery = logQuery.Where("user_id = ?", userId)
 	} else if username != "" {
 		logQuery = logQuery.Where("username = ?", username)
+	}
+	if targetGroup != "" {
+		logQuery = logQuery.Where(logGroupCol+" = ?", targetGroup)
 	}
 	var logSpans []logSpanRow
 	if err := logQuery.Find(&logSpans).Error; err != nil {

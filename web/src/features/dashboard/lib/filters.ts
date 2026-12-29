@@ -31,11 +31,13 @@ export function normalizeDashboardFilters(
   fallbackDays = DEFAULT_TIME_RANGE_DAYS
 ): DashboardFilters {
   const username = filters.username?.trim() || undefined
+  const group = filters.group?.trim() || undefined
   if (filters.selected_range !== null) {
     return {
       selected_range: filters.selected_range,
       time_granularity: filters.time_granularity,
       username,
+      group,
     }
   }
   if (!filters.start_timestamp && !filters.end_timestamp) {
@@ -43,6 +45,7 @@ export function normalizeDashboardFilters(
       selected_range: fallbackDays,
       time_granularity: filters.time_granularity,
       username,
+      group,
     }
   }
   return {
@@ -51,6 +54,7 @@ export function normalizeDashboardFilters(
     end_timestamp: filters.end_timestamp,
     time_granularity: filters.time_granularity,
     username,
+    group,
   }
 }
 
@@ -111,16 +115,22 @@ export function resolveDashboardTimeRange(
 
 export function buildQueryParams(
   timeRange: { start_timestamp: number; end_timestamp: number },
-  filters?: { time_granularity?: TimeGranularity; username?: string }
+  filters?: {
+    time_granularity?: TimeGranularity
+    username?: string
+    group?: string
+  }
 ): {
   start_timestamp: number
   end_timestamp: number
   default_time: string
   username?: string
+  group?: string
 } {
   return {
     ...timeRange,
     default_time: getSavedGranularity(filters?.time_granularity),
     ...(filters?.username && { username: filters.username }),
+    ...(filters?.group?.trim() && { group: filters.group.trim() }),
   }
 }

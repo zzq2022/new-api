@@ -50,6 +50,14 @@ export interface KeyQuotaDataItem {
   quota?: number
 }
 
+export interface GroupQuotaDataItem {
+  use_group: string
+  created_at: number
+  token_used?: number
+  count?: number
+  quota?: number
+}
+
 export interface FlowQuotaDataItem {
   user_id?: number
   username?: string
@@ -207,6 +215,7 @@ export interface DashboardFilters {
   end_timestamp?: Date
   time_granularity: TimeGranularity
   username?: string
+  group?: string
 }
 
 export type ConsumptionDistributionChartType = 'bar' | 'area'
@@ -233,6 +242,17 @@ export type KeyAnalyticsMetric = 'tokens' | 'requests'
 export interface KeyChartOptions {
   topKeyLimit: number
   metric: KeyAnalyticsMetric
+}
+
+export type GroupAnalyticsChartView = 'trend' | 'proportion'
+
+export type GroupTableMode = 'summary' | 'daily'
+
+export interface GroupChartOptions {
+  topGroupLimit: number
+  metric: KeyAnalyticsMetric
+  chartView: GroupAnalyticsChartView
+  tableMode: GroupTableMode
 }
 
 // ============================================================================
@@ -292,6 +312,41 @@ export interface ProcessedKeyChartData {
     tokenUsed: number
     quota: number
   }
+}
+
+export interface GroupUsageSummaryRow {
+  groupName: string
+  count: number
+  tokenUsed: number
+  tokenShare: number
+  countShare: number
+  avgTokensPerRequest: number
+}
+
+export interface GroupDailyUsageRow {
+  date: string
+  groupName: string
+  count: number
+  tokenUsed: number
+}
+
+export interface ProcessedGroupChartData {
+  spec_group_trend: VChartSpec
+  spec_group_proportion: VChartSpec
+  summaryRows: GroupUsageSummaryRow[]
+  dailyRows: GroupDailyUsageRow[]
+  totals: {
+    count: number
+    tokenUsed: number
+  }
+}
+
+export interface ModelUsageSummaryRow {
+  modelName: string
+  count: number
+  tokenUsed: number
+  tokenShare: number
+  avgTokensPerRequest: number
 }
 
 // ============================================================================

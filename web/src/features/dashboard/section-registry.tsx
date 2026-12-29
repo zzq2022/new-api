@@ -45,6 +45,11 @@ const DASHBOARD_SECTIONS = [
     build: () => null,
   },
   {
+    id: 'groups',
+    titleKey: 'Group Call Analytics',
+    build: () => null,
+  },
+  {
     id: 'users',
     titleKey: 'User Analytics',
     adminOnly: true,

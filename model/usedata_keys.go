@@ -12,18 +12,18 @@ type KeyQuotaData struct {
 	Quota      int    `json:"quota" gorm:"column:quota"`
 }
 
-func GetAllQuotaDatesByKey(startTime int64, endTime int64, username string) ([]*KeyQuotaData, error) {
-	return getQuotaDataGroupByKey(startTime, endTime, 0, username)
+func GetAllQuotaDatesByKey(startTime int64, endTime int64, username string, groupName ...string) ([]*KeyQuotaData, error) {
+	return getQuotaDataGroupByKey(startTime, endTime, 0, username, firstNonEmptyFilter(groupName))
 }
 
-func GetQuotaDatesByKeyForUser(userID int, startTime int64, endTime int64) ([]*KeyQuotaData, error) {
+func GetQuotaDatesByKeyForUser(userID int, startTime int64, endTime int64, groupName ...string) ([]*KeyQuotaData, error) {
 	if userID <= 0 {
 		return []*KeyQuotaData{}, nil
 	}
-	return getQuotaDataGroupByKey(startTime, endTime, userID, "")
+	return getQuotaDataGroupByKey(startTime, endTime, userID, "", firstNonEmptyFilter(groupName))
 }
 
-func getQuotaDataGroupByKey(startTime int64, endTime int64, userID int, username string) ([]*KeyQuotaData, error) {
+func getQuotaDataGroupByKey(startTime int64, endTime int64, userID int, username string, groupName string) ([]*KeyQuotaData, error) {
 	rows := make([]*KeyQuotaData, 0)
 	query := DB.Table("quota_data").
 		Select("token_id, created_at, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used").
@@ -33,6 +33,9 @@ func getQuotaDataGroupByKey(startTime int64, endTime int64, userID int, username
 	}
 	if username != "" {
 		query = query.Where("username = ?", username)
+	}
+	if groupName != "" {
+		query = query.Where("use_group = ?", groupName)
 	}
 	if err := query.Group("token_id, created_at").Find(&rows).Error; err != nil {
 		return nil, err

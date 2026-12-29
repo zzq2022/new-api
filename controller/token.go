@@ -1,9 +1,11 @@
 package controller
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -129,9 +131,11 @@ func setTokenAutoGroups(c *gin.Context, token *model.Token, groups []string) boo
 	return true
 }
 
+const tokenMaxPageSize = 500
+
 func GetAllTokens(c *gin.Context) {
 	userId := c.GetInt("id")
-	pageInfo := common.GetPageQuery(c)
+	pageInfo := common.GetPageQueryWithMaxSize(c, tokenMaxPageSize)
 	tokens, err := model.GetAllUserTokens(userId, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
 	if err != nil {
 		common.ApiError(c, err)
@@ -148,10 +152,11 @@ func SearchTokens(c *gin.Context) {
 	keyword := c.Query("keyword")
 	token := c.Query("token")
 	group := c.Query("group")
+	status, _ := strconv.Atoi(strings.TrimSpace(c.Query("status")))
 
-	pageInfo := common.GetPageQuery(c)
+	pageInfo := common.GetPageQueryWithMaxSize(c, tokenMaxPageSize)
 
-	tokens, total, err := model.SearchUserTokens(userId, keyword, token, group, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
+	tokens, total, err := model.SearchUserTokens(userId, keyword, token, group, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), status)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -159,6 +164,29 @@ func SearchTokens(c *gin.Context) {
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(buildMaskedTokenResponses(tokens))
 	common.ApiSuccess(c, pageInfo)
+}
+
+func ExportTokens(c *gin.Context) {
+	userId := c.GetInt("id")
+	keyword := c.Query("keyword")
+	token := c.Query("token")
+	group := c.Query("group")
+	status, _ := strconv.Atoi(strings.TrimSpace(c.Query("status")))
+
+	tokens, err := model.ExportUserTokens(userId, keyword, token, group, status)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	buf, err := service.BuildTokensExcel(tokens)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	filename := fmt.Sprintf("api-keys-%s.xlsx", time.Now().Format("20060102"))
+	c.Header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf.Bytes())
 }
 
 func GetToken(c *gin.Context) {

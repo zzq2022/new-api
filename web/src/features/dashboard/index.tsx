@@ -52,6 +52,7 @@ import {
 } from './section-registry'
 import type {
   DashboardFilters,
+  GroupChartOptions,
   KeyChartOptions,
   QuotaDataItem,
   UserChartsFilters,
@@ -110,6 +111,12 @@ const LazyUserCharts = lazy(() =>
 const LazyKeyCharts = lazy(() =>
   import('./components/keys/key-charts').then((m) => ({
     default: m.KeyCharts,
+  }))
+)
+
+const LazyGroupCharts = lazy(() =>
+  import('./components/groups/group-charts').then((m) => ({
+    default: m.GroupCharts,
   }))
 )
 
@@ -209,6 +216,9 @@ const SECTION_META: Record<DashboardSectionId, { titleKey: string }> = {
   keys: {
     titleKey: 'User Call Analytics',
   },
+  groups: {
+    titleKey: 'Group Call Analytics',
+  },
   users: {
     titleKey: 'User Analytics',
   },
@@ -241,10 +251,28 @@ export function Dashboard() {
     topKeyLimit: 10,
     metric: 'tokens',
   })
+  const [groupChartOptions, setGroupChartOptions] = useState<GroupChartOptions>(
+    {
+      topGroupLimit: 10,
+      metric: 'tokens',
+      chartView: 'trend',
+      tableMode: 'summary',
+    }
+  )
   const [flowSensitiveVisible, setFlowSensitiveVisible] = useState(true)
 
   const handleFilterChange = useCallback((filters: DashboardFilters) => {
     setDashboardFilters(filters)
+  }, [])
+
+  const handleQuickRangeSelect = useCallback((days: number) => {
+    setDashboardFilters((prev) => ({
+      ...prev,
+      selected_range: days,
+      start_timestamp: undefined,
+      end_timestamp: undefined,
+      time_granularity: days <= 1 ? 'hour' : 'day',
+    }))
   }, [])
 
   const handleResetFilters = useCallback(() => {
@@ -299,12 +327,38 @@ export function Dashboard() {
   }, [dashboardFilters, t])
 
   const modelActions =
-    activeSection === 'models' || activeSection === 'keys' ? (
+    activeSection === 'models' ||
+    activeSection === 'keys' ||
+    activeSection === 'groups' ? (
       <>
-        {activeRangeSummary && (
+        <div className='bg-muted/60 inline-flex h-8 items-center rounded-md border p-0.5'>
+          {TIME_RANGE_PRESETS.map((preset) => (
+            <button
+              key={preset.days}
+              type='button'
+              onClick={() => handleQuickRangeSelect(preset.days)}
+              className={cn(
+                'h-7 rounded-sm px-2.5 text-xs font-medium transition-colors',
+                dashboardFilters.selected_range === preset.days
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              {t(preset.label)}
+            </button>
+          ))}
+        </div>
+        {(dashboardFilters.selected_range === null ||
+          Boolean(dashboardFilters.group?.trim()) ||
+          (isAdmin && Boolean(dashboardFilters.username?.trim()))) && (
           <span className='text-muted-foreground bg-muted/60 inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs'>
             <Calendar className='size-3.5' aria-hidden='true' />
             <span>{activeRangeSummary}</span>
+            {activeSection !== 'groups' && dashboardFilters.group?.trim() && (
+              <span>
+                · {t('Group')}: {dashboardFilters.group.trim()}
+              </span>
+            )}
             {isAdmin && dashboardFilters.username?.trim() && (
               <span>· {dashboardFilters.username.trim()}</span>
             )}
@@ -314,7 +368,10 @@ export function Dashboard() {
           currentFilters={dashboardFilters}
           onFilterChange={handleFilterChange}
           onReset={handleResetFilters}
-          titleKey={activeSection === 'keys' ? 'Filters' : undefined}
+          titleKey={activeSection === 'models' ? undefined : 'Filters'}
+          showGroupFilter={
+            activeSection === 'models' || activeSection === 'keys'
+          }
         />
       </>
     ) : null
@@ -437,6 +494,17 @@ export function Dashboard() {
                   filters={dashboardFilters}
                   options={keyChartOptions}
                   onOptionsChange={setKeyChartOptions}
+                />
+              </Suspense>
+            </FadeIn>
+          )}
+          {activeSection === 'groups' && (
+            <FadeIn>
+              <Suspense fallback={<ModelChartsFallback />}>
+                <LazyGroupCharts
+                  filters={dashboardFilters}
+                  options={groupChartOptions}
+                  onOptionsChange={setGroupChartOptions}
                 />
               </Suspense>
             </FadeIn>

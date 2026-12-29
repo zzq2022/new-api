@@ -32,7 +32,9 @@ export {
   getDefaultPingStatus,
 } from './api-info'
 export {
+  buildModelUsageSummaryRows,
   processChartData,
+  processGroupChartData,
   processKeyChartData,
   processUserChartData,
   resolveApiKeyDisplayName,

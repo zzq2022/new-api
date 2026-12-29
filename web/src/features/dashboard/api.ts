@@ -21,6 +21,7 @@ import { api } from '@/lib/api'
 import type {
   DashboardSummaryMetrics,
   FlowQuotaDataItem,
+  GroupQuotaDataItem,
   KeyQuotaDataItem,
   QuotaDataItem,
   UptimeGroupResult,
@@ -42,6 +43,7 @@ export async function getUserQuotaDates(
     end_timestamp: number
     default_time?: string
     username?: string
+    group?: string
   },
   isAdmin = false
 ) {
@@ -58,6 +60,7 @@ export async function getDashboardSummaryMetrics(
     start_timestamp: number
     end_timestamp: number
     username?: string
+    group?: string
   },
   isAdmin = false
 ) {
@@ -90,6 +93,7 @@ export async function getQuotaDatesByKeys(
     start_timestamp: number
     end_timestamp: number
     username?: string
+    group?: string
   },
   isAdmin = false
 ) {
@@ -99,6 +103,48 @@ export async function getQuotaDatesByKeys(
     { params }
   )
   return res.data
+}
+
+export async function getQuotaDatesByGroups(
+  params: {
+    start_timestamp: number
+    end_timestamp: number
+    username?: string
+  },
+  isAdmin = false
+) {
+  const endpoint = isAdmin ? '/api/data/groups' : '/api/data/groups/self'
+  const res = await api.get<{ success: boolean; data: GroupQuotaDataItem[] }>(
+    endpoint,
+    { params }
+  )
+  return res.data
+}
+
+export async function getDashboardGroupOptions(
+  isAdmin = false
+): Promise<string[]> {
+  if (isAdmin) {
+    const res = await api.get<{ success: boolean; data?: string[] }>(
+      '/api/group/'
+    )
+    if (!res.data.success || !Array.isArray(res.data.data)) {
+      return []
+    }
+    return [...new Set(res.data.data.filter(Boolean))].sort((a, b) =>
+      a.localeCompare(b)
+    )
+  }
+  const res = await api.get<{
+    success: boolean
+    data?: Record<string, unknown>
+  }>('/api/user/self/groups')
+  if (!res.data.success || !res.data.data || typeof res.data.data !== 'object') {
+    return []
+  }
+  return Object.keys(res.data.data)
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b))
 }
 
 export async function getFlowQuotaDates(

@@ -130,6 +130,7 @@ export function LogStatCards(props: LogStatCardsProps) {
       ...(filters?.username?.trim()
         ? { username: filters.username.trim() }
         : {}),
+      ...(filters?.group?.trim() ? { group: filters.group.trim() } : {}),
     }
 
     void Promise.all([

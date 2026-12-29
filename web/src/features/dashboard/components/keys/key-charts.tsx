@@ -100,6 +100,7 @@ export function KeyCharts(props: KeyChartsProps) {
 
   const timeGranularity = props.filters.time_granularity
   const username = props.filters.username?.trim() || undefined
+  const group = props.filters.group?.trim() || undefined
   const topKeyLimit = props.options.topKeyLimit
   const metric = props.options.metric
   const onOptionsChange = props.onOptionsChange
@@ -135,13 +136,21 @@ export function KeyCharts(props: KeyChartsProps) {
     isError,
     error,
   } = useQuery({
-    queryKey: ['dashboard', 'key-quota', timeRange, isAdmin, username ?? ''],
+    queryKey: [
+      'dashboard',
+      'key-quota',
+      timeRange,
+      isAdmin,
+      username ?? '',
+      group ?? '',
+    ],
     queryFn: async () =>
       requireServerSuccess(
         await getQuotaDatesByKeys(
           {
             ...timeRange,
             ...(isAdmin && username ? { username } : {}),
+            ...(group ? { group } : {}),
           },
           isAdmin
         )

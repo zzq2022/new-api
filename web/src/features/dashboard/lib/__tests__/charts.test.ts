@@ -24,11 +24,17 @@ import {
   resolveDashboardTimeRange,
 } from '@/features/dashboard/lib/filters'
 import { calculateDashboardStats } from '@/features/dashboard/lib/stats'
-import type { KeyQuotaDataItem, QuotaDataItem } from '@/features/dashboard/types'
+import type {
+  GroupQuotaDataItem,
+  KeyQuotaDataItem,
+  QuotaDataItem,
+} from '@/features/dashboard/types'
 import { formatDate, type TimeGranularity } from '@/lib/time'
 
 import {
+  buildModelUsageSummaryRows,
   processChartData,
+  processGroupChartData,
   processKeyChartData,
   processUserChartData,
   resolveApiKeyDisplayName,
@@ -94,6 +100,7 @@ function unorderedUsage(start: string, interval: number): QuotaDataItem[] {
     model_name: 'model-a',
     username: 'alice',
     quota: (i + 1) * 500000,
+    token_used: (i + 1) * 100,
     count: i + 1,
   }))
   // Same hour, or a second hourly record within the same day/week label.
@@ -101,6 +108,7 @@ function unorderedUsage(start: string, interval: number): QuotaDataItem[] {
     ...rows[0],
     created_at: first + (interval === 3600 ? 0 : 3600),
     quota: 5000000,
+    token_used: 1000,
     count: 10,
   }
   return [
@@ -123,12 +131,12 @@ describe.each(cases)('dashboard $granularity chart chronology', (scenario) => {
     const result = processChartData(data, scenario.granularity)
 
     for (const key of ['spec_line', 'spec_area', 'spec_model_line'] as const) {
-      const values: Array<{ Time: string; rawQuota: number; Count: number }> =
+      const values: Array<{ Time: string; rawTokens: number; Count: number }> =
         result[key].data[0].values
       expect(values.map((row) => row.Time)).toEqual(scenario.labels)
       expect(
         values.map((row) =>
-          key === 'spec_model_line' ? row.Count : row.rawQuota / 500000
+          key === 'spec_model_line' ? row.Count : row.rawTokens / 100
         )
       ).toEqual([11, 2, 3, 4, 5, 6, 7, 8])
     }
@@ -154,12 +162,12 @@ describe.each(cases)('dashboard $granularity chart chronology', (scenario) => {
     const result = processChartData(data, scenario.granularity)
 
     for (const key of ['spec_line', 'spec_area', 'spec_model_line'] as const) {
-      const values: Array<{ Time: string; rawQuota: number; Count: number }> =
+      const values: Array<{ Time: string; rawTokens: number; Count: number }> =
         result[key].data[0].values
       expect(values.map((row) => row.Time)).toEqual(scenario.labels.slice(1))
       expect(
         values.map((row) =>
-          key === 'spec_model_line' ? row.Count : row.rawQuota / 500000
+          key === 'spec_model_line' ? row.Count : row.rawTokens / 100
         )
       ).toEqual([0, 0, 0, 0, 0, 0, 8])
     }
@@ -184,7 +192,9 @@ describe.each(cases)('dashboard $granularity chart chronology', (scenario) => {
       result.spec_key_trend.data[0].values
 
     expect(values.map((row) => row.Time)).toEqual(scenario.labels)
-    expect(values.map((row) => row.Value)).toEqual([11, 2, 3, 4, 5, 6, 7, 8])
+    expect(values.map((row) => row.Value)).toEqual([
+      1100, 200, 300, 400, 500, 600, 700, 800,
+    ])
     expect(data).toEqual(original)
   })
 })
@@ -433,5 +443,70 @@ describe('calculateDashboardStats', () => {
     expect(stats.dailyAvgTokensWan).toBe(3)
     expect(stats.peakDayTokensWan).toBe(4)
     expect(stats.dailyAvgCount).toBe(12)
+  })
+})
+
+describe('group analytics and model usage summary', () => {
+  test('aggregates group summary, shares, daily rows, and ungrouped fallback', () => {
+    const day1 = Math.floor(new Date('2026-12-10T02:00:00Z').getTime() / 1000)
+    const day2 = Math.floor(new Date('2026-12-11T04:00:00Z').getTime() / 1000)
+    const rows: GroupQuotaDataItem[] = [
+      { use_group: 'vip', created_at: day1, count: 4, token_used: 4000 },
+      { use_group: 'vip', created_at: day2, count: 2, token_used: 2000 },
+      { use_group: '', created_at: day2, count: 4, token_used: 4000 },
+    ]
+
+    const result = processGroupChartData(rows, 'day', undefined, 10, 'Ungrouped', 'tokens')
+    expect(result.totals).toEqual({ count: 10, tokenUsed: 10000 })
+    expect(result.summaryRows).toEqual([
+      {
+        groupName: 'vip',
+        count: 6,
+        tokenUsed: 6000,
+        tokenShare: 60,
+        countShare: 60,
+        avgTokensPerRequest: 1000,
+      },
+      {
+        groupName: 'Ungrouped',
+        count: 4,
+        tokenUsed: 4000,
+        tokenShare: 40,
+        countShare: 40,
+        avgTokensPerRequest: 1000,
+      },
+    ])
+    expect(result.dailyRows).toHaveLength(3)
+    expect(result.spec_group_proportion.data[0].values).toHaveLength(2)
+  })
+
+  test('builds sorted model usage summary rows with token share and avg tokens', () => {
+    const rows: QuotaDataItem[] = [
+      { created_at: 3600, model_name: 'ds_32b', count: 2, token_used: 1000 },
+      {
+        created_at: 7200,
+        model_name: 'deepseek_v4_flash',
+        count: 3,
+        token_used: 3000,
+      },
+    ]
+
+    const summary = buildModelUsageSummaryRows(rows)
+    expect(summary).toEqual([
+      {
+        modelName: 'deepseek_v4_flash',
+        count: 3,
+        tokenUsed: 3000,
+        tokenShare: 75,
+        avgTokensPerRequest: 1000,
+      },
+      {
+        modelName: 'ds_32b',
+        count: 2,
+        tokenUsed: 1000,
+        tokenShare: 25,
+        avgTokensPerRequest: 500,
+      },
+    ])
   })
 })

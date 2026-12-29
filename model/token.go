@@ -210,19 +210,11 @@ func validateLikePattern(input string) error {
 }
 
 const (
-	searchHardLimit            = 100
+	searchHardLimit            = 500
 	TokenGroupFilterFollowUser = "__follow_user__"
 )
 
-func SearchUserTokens(userId int, keyword string, token string, group string, offset int, limit int) (tokens []*Token, total int64, err error) {
-	// model 层强制截断
-	if limit <= 0 || limit > searchHardLimit {
-		limit = searchHardLimit
-	}
-	if offset < 0 {
-		offset = 0
-	}
-
+func buildUserTokenSearchQuery(userId int, keyword string, token string, group string, status int) (*gorm.DB, int, error) {
 	if token != "" {
 		token = strings.TrimPrefix(token, "sk-")
 	}
@@ -232,6 +224,7 @@ func SearchUserTokens(userId int, keyword string, token string, group string, of
 	maxTokens := operation_setting.GetMaxUserTokens()
 	var tokenCount int64
 	if keyword != "" || token != "" {
+		var err error
 		tokenCount, err = CountUserTokens(userId)
 		if err != nil {
 			common.SysLog(common.LogText("failed to count user tokens: %s", err.Error()))
@@ -267,6 +260,31 @@ func SearchUserTokens(userId int, keyword string, token string, group string, of
 	} else if group != "" {
 		baseQuery = baseQuery.Where(clause.Eq{Column: clause.Column{Name: "group"}, Value: group})
 	}
+	if status > 0 {
+		baseQuery = baseQuery.Where("status = ?", status)
+	}
+
+	return baseQuery, maxTokens, nil
+}
+
+func SearchUserTokens(userId int, keyword string, token string, group string, offset int, limit int, statusFilter ...int) (tokens []*Token, total int64, err error) {
+	// model 层强制截断
+	if limit <= 0 || limit > searchHardLimit {
+		limit = searchHardLimit
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	status := 0
+	if len(statusFilter) > 0 {
+		status = statusFilter[0]
+	}
+
+	baseQuery, maxTokens, err := buildUserTokenSearchQuery(userId, keyword, token, group, status)
+	if err != nil {
+		return nil, 0, err
+	}
 
 	// 先查匹配总数（用于分页，受 maxTokens 上限保护，避免全表 COUNT）
 	err = baseQuery.Limit(maxTokens).Count(&total).Error
@@ -282,6 +300,19 @@ func SearchUserTokens(userId int, keyword string, token string, group string, of
 		return nil, 0, common.NewMessage("Failed to search tokens")
 	}
 	return tokens, total, nil
+}
+
+func ExportUserTokens(userId int, keyword string, token string, group string, status int) ([]*Token, error) {
+	baseQuery, _, err := buildUserTokenSearchQuery(userId, keyword, token, group, status)
+	if err != nil {
+		return nil, err
+	}
+	var tokens []*Token
+	if err := baseQuery.Order("id desc").Find(&tokens).Error; err != nil {
+		common.SysError(common.LogText("failed to export tokens: %s", err.Error()))
+		return nil, common.NewMessage("Failed to export tokens")
+	}
+	return tokens, nil
 }
 
 func ValidateUserToken(key string) (token *Token, err error) {

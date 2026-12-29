@@ -20,10 +20,15 @@ import { dataScheme as vchartDefaultDataScheme } from '@visactor/vchart/esm/them
 
 import { MAX_CHART_TREND_POINTS } from '@/features/dashboard/constants'
 import type {
+  GroupDailyUsageRow,
+  GroupQuotaDataItem,
+  GroupUsageSummaryRow,
   KeyAnalyticsMetric,
   KeyQuotaDataItem,
   KeyUsageSummaryRow,
+  ModelUsageSummaryRow,
   ProcessedChartData,
+  ProcessedGroupChartData,
   ProcessedKeyChartData,
   ProcessedUserChartData,
   QuotaDataItem,
@@ -1259,6 +1264,300 @@ export function processKeyChartData(
       animation: true,
     },
     summaryRows,
+    totals,
+  }
+}
+
+export function buildModelUsageSummaryRows(
+  data: QuotaDataItem[]
+): ModelUsageSummaryRow[] {
+  const modelTotals = new Map<string, { count: number; tokenUsed: number }>()
+  let totalTokens = 0
+
+  data.forEach((item) => {
+    const modelName = item.model_name?.trim() || 'Unknown'
+    const count = Number(item.count) || 0
+    const tokenUsed = Number(item.token_used) || 0
+    totalTokens += tokenUsed
+
+    const existing = modelTotals.get(modelName)
+    if (existing) {
+      existing.count += count
+      existing.tokenUsed += tokenUsed
+    } else {
+      modelTotals.set(modelName, { count, tokenUsed })
+    }
+  })
+
+  return [...modelTotals.entries()]
+    .map(([modelName, stats]) => ({
+      modelName,
+      count: stats.count,
+      tokenUsed: stats.tokenUsed,
+      tokenShare: totalTokens > 0 ? (stats.tokenUsed / totalTokens) * 100 : 0,
+      avgTokensPerRequest:
+        stats.count > 0 ? Math.round(stats.tokenUsed / stats.count) : 0,
+    }))
+    .sort((a, b) => {
+      if (b.tokenUsed !== a.tokenUsed) return b.tokenUsed - a.tokenUsed
+      if (b.count !== a.count) return b.count - a.count
+      return a.modelName.localeCompare(b.modelName)
+    })
+}
+
+export function processGroupChartData(
+  data: GroupQuotaDataItem[],
+  timeGranularity: TimeGranularity,
+  t: TFunction | undefined,
+  topGroupLimit: number,
+  ungroupedLabel: string,
+  metric: KeyAnalyticsMetric = 'tokens'
+): ProcessedGroupChartData {
+  const tt: TFunction = t ?? ((k) => k)
+  const formatMetricValue = (value: number) =>
+    Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(value)
+  const isTokens = metric === 'tokens'
+  const getItemValue = (item: GroupQuotaDataItem) =>
+    isTokens ? Number(item.token_used) || 0 : Number(item.count) || 0
+  const trendTitleKey = isTokens
+    ? 'Group Token Trend'
+    : 'Group Call Count Trend'
+  const proportionTitleKey = isTokens
+    ? 'Group Token Distribution'
+    : 'Group Call Distribution'
+
+  const groupTotalMap = new Map<string, { count: number; tokenUsed: number }>()
+  const dailyMap = new Map<string, GroupDailyUsageRow>()
+  const totals = { count: 0, tokenUsed: 0 }
+
+  data.forEach((item) => {
+    const groupName = item.use_group?.trim() || ungroupedLabel
+    const count = Number(item.count) || 0
+    const tokenUsed = Number(item.token_used) || 0
+    const date = formatDate(Number(item.created_at))
+
+    totals.count += count
+    totals.tokenUsed += tokenUsed
+
+    const groupTotal = groupTotalMap.get(groupName)
+    if (groupTotal) {
+      groupTotal.count += count
+      groupTotal.tokenUsed += tokenUsed
+    } else {
+      groupTotalMap.set(groupName, { count, tokenUsed })
+    }
+
+    const dailyKey = `${date}\u0000${groupName}`
+    const dailyRow = dailyMap.get(dailyKey)
+    if (dailyRow) {
+      dailyRow.count += count
+      dailyRow.tokenUsed += tokenUsed
+    } else {
+      dailyMap.set(dailyKey, { date, groupName, count, tokenUsed })
+    }
+  })
+
+  const getRowMetric = (row: { count: number; tokenUsed: number }) =>
+    isTokens ? row.tokenUsed : row.count
+
+  const summaryRows: GroupUsageSummaryRow[] = [...groupTotalMap.entries()]
+    .map(([groupName, stats]) => ({
+      groupName,
+      count: stats.count,
+      tokenUsed: stats.tokenUsed,
+      tokenShare:
+        totals.tokenUsed > 0 ? (stats.tokenUsed / totals.tokenUsed) * 100 : 0,
+      countShare: totals.count > 0 ? (stats.count / totals.count) * 100 : 0,
+      avgTokensPerRequest:
+        stats.count > 0 ? Math.round(stats.tokenUsed / stats.count) : 0,
+    }))
+    .sort((a, b) => {
+      const diff = getRowMetric(b) - getRowMetric(a)
+      if (diff !== 0) return diff
+      if (b.tokenUsed !== a.tokenUsed) return b.tokenUsed - a.tokenUsed
+      if (b.count !== a.count) return b.count - a.count
+      return a.groupName.localeCompare(b.groupName)
+    })
+
+  const dailyRows = [...dailyMap.values()].sort((a, b) => {
+    const dateDiff = b.date.localeCompare(a.date)
+    if (dateDiff !== 0) return dateDiff
+    const diff = getRowMetric(b) - getRowMetric(a)
+    if (diff !== 0) return diff
+    return a.groupName.localeCompare(b.groupName)
+  })
+
+  const effectiveLimit =
+    topGroupLimit > 0 ? Math.min(topGroupLimit, summaryRows.length) : summaryRows.length
+  const topRows = summaryRows.slice(0, effectiveLimit)
+  const topGroups = topRows.map((row) => row.groupName)
+  const topGroupSet = new Set(topGroups)
+  const totalTopMetricValue = topRows.reduce(
+    (sum, row) => sum + getRowMetric(row),
+    0
+  )
+
+  const groupColorMap = topGroups.reduce<Record<string, string>>(
+    (acc, groupName, index) => {
+      acc[groupName] = USER_COLORS[index % USER_COLORS.length]
+      return acc
+    },
+    {}
+  )
+
+  const timeGroupMap = new Map<string, Map<string, number>>()
+  const timeTimestamps = new Map<string, number>()
+
+  data.forEach((item) => {
+    const ts = Number(item.created_at)
+    const timeKey = formatChartTime(ts, timeGranularity)
+    timeTimestamps.set(timeKey, Math.min(timeTimestamps.get(timeKey) ?? ts, ts))
+    const groupName = item.use_group?.trim() || ungroupedLabel
+    if (!topGroupSet.has(groupName)) return
+    let map = timeGroupMap.get(timeKey)
+    if (!map) {
+      map = new Map()
+      timeGroupMap.set(timeKey, map)
+    }
+    map.set(groupName, (map.get(groupName) || 0) + getItemValue(item))
+  })
+
+  const sortedTimePoints = [...timeTimestamps]
+    .sort((a, b) => a[1] - b[1])
+    .map(([time]) => time)
+
+  const trendValues: Array<{ Time: string; GroupName: string; Value: number }> =
+    []
+  sortedTimePoints.forEach((time) => {
+    topGroups.forEach((groupName) => {
+      trendValues.push({
+        Time: time,
+        GroupName: groupName,
+        Value: timeGroupMap.get(time)?.get(groupName) || 0,
+      })
+    })
+  })
+
+  const pieValues = topRows.map((row) => ({
+    type: row.groupName,
+    value: getRowMetric(row),
+  }))
+
+  return {
+    spec_group_trend: {
+      type: 'area',
+      data: [{ id: 'groupTrendData', values: trendValues }],
+      xField: 'Time',
+      yField: 'Value',
+      seriesField: 'GroupName',
+      stack: false,
+      title: {
+        visible: true,
+        text: tt(trendTitleKey),
+        subtext: `${tt('Total:')} ${formatMetricValue(totalTopMetricValue)}`,
+      },
+      legends: { visible: true, selectMode: 'single' },
+      axes: [
+        { orient: 'bottom', type: 'band' },
+        {
+          orient: 'left',
+          type: 'linear',
+          label: {
+            formatMethod: (value: number) =>
+              formatMetricValue(Number(value) || 0),
+          },
+        },
+      ],
+      tooltip: {
+        mark: {
+          content: [
+            {
+              key: (datum: Record<string, unknown>) => datum?.GroupName,
+              value: (datum: Record<string, unknown>) =>
+                formatMetricValue(Number(datum?.Value) || 0),
+            },
+          ],
+        },
+        dimension: {
+          content: [
+            {
+              key: (datum: Record<string, unknown>) => datum?.GroupName,
+              value: (datum: Record<string, unknown>) =>
+                Number(datum?.Value) || 0,
+            },
+          ],
+          updateContent: (
+            array: Array<{ key: string; value: string | number }>
+          ) => {
+            array.sort(
+              (a, b) => (Number(b.value) || 0) - (Number(a.value) || 0)
+            )
+            let sum = 0
+            for (let i = 0; i < array.length; i++) {
+              const v = Number(array[i].value) || 0
+              sum += v
+              array[i].value = formatMetricValue(v)
+            }
+            array.unshift({
+              key: tt('Total:'),
+              value: formatMetricValue(sum),
+            })
+            return array
+          },
+        },
+      },
+      area: {
+        style: {
+          fillOpacity: 0.15,
+          curveType: 'monotone',
+        },
+      },
+      line: {
+        style: {
+          lineWidth: 2,
+          curveType: 'monotone',
+        },
+      },
+      point: { visible: false },
+      color: { specified: groupColorMap },
+      background: { fill: 'transparent' },
+      animation: true,
+    },
+    spec_group_proportion: {
+      type: 'pie',
+      data: [{ id: 'groupProportionData', values: pieValues }],
+      outerRadius: 0.8,
+      innerRadius: 0.5,
+      padAngle: 0.6,
+      valueField: 'value',
+      categoryField: 'type',
+      pie: {
+        style: { cornerRadius: 6 },
+      },
+      title: {
+        visible: true,
+        text: tt(proportionTitleKey),
+        subtext: `${tt('Total:')} ${formatMetricValue(totalTopMetricValue)}`,
+      },
+      legends: { visible: true, orient: 'left' },
+      label: { visible: true },
+      tooltip: {
+        mark: {
+          content: [
+            {
+              key: (datum: Record<string, unknown>) => datum?.type,
+              value: (datum: Record<string, unknown>) =>
+                formatMetricValue(Number(datum?.value) || 0),
+            },
+          ],
+        },
+      },
+      color: { specified: groupColorMap },
+      background: { fill: 'transparent' },
+      animation: true,
+    },
+    summaryRows,
+    dailyRows,
     totals,
   }
 }

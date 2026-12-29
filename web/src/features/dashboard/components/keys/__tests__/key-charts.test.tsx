@@ -298,6 +298,7 @@ describe('KeyCharts', () => {
       expect(items).toEqual([
         { title: 'Model Call Analytics', url: '/dashboard/models' },
         { title: 'User Call Analytics', url: '/dashboard/keys' },
+        { title: 'Group Call Analytics', url: '/dashboard/groups' },
       ])
     }
   })

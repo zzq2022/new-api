@@ -24,7 +24,7 @@ import {
   TIME_RANGE_BY_GRANULARITY,
 } from '@/features/dashboard/constants'
 import type { DashboardFilters } from '@/features/dashboard/types'
-import { getRollingDateRange, type TimeGranularity } from '@/lib/time'
+import { getCalendarDateRange, type TimeGranularity } from '@/lib/time'
 
 export function normalizeDashboardFilters(
   filters: DashboardFilters,
@@ -93,7 +93,7 @@ export function resolveDashboardTimeRange(
 } {
   const selectedRange = filters?.selected_range
   if (selectedRange !== undefined && selectedRange !== null) {
-    const { start, end } = getRollingDateRange(selectedRange)
+    const { start, end } = getCalendarDateRange(selectedRange)
     return {
       start_timestamp: Math.floor(start.getTime() / 1000),
       end_timestamp: Math.floor(end.getTime() / 1000),
@@ -101,7 +101,7 @@ export function resolveDashboardTimeRange(
     }
   }
 
-  const fallback = getRollingDateRange(fallbackDays)
+  const fallback = getCalendarDateRange(fallbackDays)
   const start = filters?.start_timestamp ?? fallback.start
   const end = filters?.end_timestamp ?? fallback.end
   const startTs = Math.floor(start.getTime() / 1000)

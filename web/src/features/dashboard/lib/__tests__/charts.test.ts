@@ -377,7 +377,7 @@ describe('API key analytics chart aggregation', () => {
 })
 
 describe('shared dashboard time range filters', () => {
-  test('defaults to 30 days with daily granularity and resolves dynamically without freezing timestamps', () => {
+  test('resolves Today, Last 7 Days, and Last 30 Days as strict inclusive calendar days', () => {
     const filters = buildDefaultDashboardFilters()
     expect(filters).toEqual({
       selected_range: 30,
@@ -389,17 +389,51 @@ describe('shared dashboard time range filters', () => {
 
     vi.useFakeTimers()
     try {
-      vi.setSystemTime(new Date('2026-12-31T10:00:00Z'))
-      const first = resolveDashboardTimeRange(filters)
-      expect(first).toEqual({
-        start_timestamp: Math.floor(new Date('2026-12-01T10:00:00Z').getTime() / 1000),
-        end_timestamp: Math.floor(new Date('2026-12-31T10:00:00Z').getTime() / 1000),
+      vi.setSystemTime(new Date(2027, 0, 1, 7, 53, 0))
+
+      const today = resolveDashboardTimeRange({
+        ...filters,
+        selected_range: 1,
+      })
+      expect(today).toEqual({
+        start_timestamp: Math.floor(
+          new Date(2027, 0, 1, 0, 0, 0, 0).getTime() / 1000
+        ),
+        end_timestamp: Math.floor(
+          new Date(2027, 0, 1, 23, 59, 59, 999).getTime() / 1000
+        ),
         invalidRange: false,
       })
 
-      vi.setSystemTime(new Date('2026-12-31T10:05:00Z'))
-      const second = resolveDashboardTimeRange(filters)
-      expect(second.end_timestamp - first.end_timestamp).toBe(300)
+      const last7 = resolveDashboardTimeRange({
+        ...filters,
+        selected_range: 7,
+      })
+      expect(last7).toEqual({
+        start_timestamp: Math.floor(
+          new Date(2026, 11, 26, 0, 0, 0, 0).getTime() / 1000
+        ),
+        end_timestamp: Math.floor(
+          new Date(2027, 0, 1, 23, 59, 59, 999).getTime() / 1000
+        ),
+        invalidRange: false,
+      })
+
+      const last30 = resolveDashboardTimeRange(filters)
+      expect(last30).toEqual({
+        start_timestamp: Math.floor(
+          new Date(2026, 11, 3, 0, 0, 0, 0).getTime() / 1000
+        ),
+        end_timestamp: Math.floor(
+          new Date(2027, 0, 1, 23, 59, 59, 999).getTime() / 1000
+        ),
+        invalidRange: false,
+      })
+
+      // Advances automatically on the next calendar day without freezing timestamps
+      vi.setSystemTime(new Date(2027, 0, 2, 8, 0, 0))
+      const nextDay = resolveDashboardTimeRange(filters)
+      expect(nextDay.end_timestamp - last30.end_timestamp).toBe(86400)
     } finally {
       vi.useRealTimers()
     }

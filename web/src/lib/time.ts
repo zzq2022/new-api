@@ -98,6 +98,27 @@ export function getRollingDateRange(
 }
 
 /**
+ * Calculate an inclusive calendar-day range ending today (23:59:59.999).
+ * Examples (when today is 2027-01-01):
+ *   days = 1 -> 2027-01-01 00:00:00 ~ 2027-01-01 23:59:59.999 (Today)
+ *   days = 7 -> 2026-12-26 00:00:00 ~ 2027-01-01 23:59:59.999 (7 calendar days)
+ */
+export function getCalendarDateRange(
+  days: number,
+  fromDate: Date = new Date()
+): { start: Date; end: Date } {
+  const safeDays = Math.max(1, Math.floor(days))
+  const end = getEndOfDay(fromDate)
+  const start = new Date(fromDate)
+  start.setDate(start.getDate() - (safeDays - 1))
+
+  return {
+    start: getStartOfDay(start),
+    end,
+  }
+}
+
+/**
  * Compute time range as Unix timestamps (seconds)
  * @param days Default number of days if no dates provided
  * @param startDate Optional start date
